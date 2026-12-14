@@ -308,5 +308,6 @@ CREATE TABLE IF NOT EXISTS player_points (
 -- password: admin123
 INSERT INTO users (name, email, password_hash, role, verified)
 SELECT 'Admin', 'admin@cricket.local', '$2y$10$UuiL9Hu1z03WMmJC2IU8GO5L8i/y3ZunNWM/RQOURY2EXrESxJIIG', 'admin', 1
+FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM users WHERE email='admin@cricket.local');
 
