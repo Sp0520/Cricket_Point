@@ -164,7 +164,7 @@ function fetch_live_matches(int $limit = 6): array
       LEFT JOIN players p ON p.id = m.man_of_match_player_id
       LEFT JOIN player_match_stats s ON s.match_id = m.id
       WHERE m.match_date = CURDATE()
-      GROUP BY m.id
+      GROUP BY m.id, m.match_name, m.match_date, m.venue, m.man_of_match_points, tm.tournament_name, p.full_name
       HAVING COUNT(s.player_id) > 0
       ORDER BY m.id DESC
       LIMIT :lim
@@ -192,7 +192,7 @@ function fetch_upcoming_matches(int $limit = 10): array
       LEFT JOIN player_match_stats s ON s.match_id = m.id
       LEFT JOIN players p ON p.id = m.man_of_match_player_id
       WHERE m.match_date > CURDATE()
-      GROUP BY m.id
+      GROUP BY m.id, m.match_name, m.match_date, m.venue, tm.tournament_name, m.man_of_match_points, p.full_name
       ORDER BY m.match_date ASC, m.id DESC
       LIMIT :lim
     ");

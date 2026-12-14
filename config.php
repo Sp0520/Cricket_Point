@@ -4,10 +4,10 @@ declare(strict_types=1);
 const APP_NAME = 'Cricket Points';
 const DEFAULT_APP_WEB_BASE = '';
 
-const DEFAULT_DB_HOST = 'sql12.freesqldatabase.com';
-const DEFAULT_DB_NAME = 'sql12832427';
-const DEFAULT_DB_USER = 'sql12832427';
-const DEFAULT_DB_PASS = '2vRrpmqVJ6';
+const DEFAULT_DB_HOST = '';
+const DEFAULT_DB_NAME = '';
+const DEFAULT_DB_USER = '';
+const DEFAULT_DB_PASS = '';
 const DEFAULT_DB_CHARSET = 'utf8mb4';
 
 // File uploads
@@ -17,6 +17,10 @@ const UPLOAD_URL_PLAYERS = 'uploads/players';
 // ---- Bootstrap session ----
 if (session_status() !== PHP_SESSION_ACTIVE) {
     session_start();
+}
+
+class DatabaseException extends RuntimeException
+{
 }
 
 // Load local .env file (if present) into environment variables
@@ -71,29 +75,29 @@ if (is_file($localCfg)) {
     require $localCfg;
 }
 
-function env(string $key, ?string $default = null): ?string
+function env(string $key, ?string $default = null, bool $allowEmpty = false): ?string
 {
     $value = getenv($key);
-    if ($value !== false && $value !== '') {
+    if ($value !== false && ($allowEmpty || $value !== '')) {
         return $value;
     }
 
-    if (isset($_SERVER[$key]) && $_SERVER[$key] !== '') {
-        return $_SERVER[$key];
+    if (array_key_exists($key, $_SERVER) && ($allowEmpty || $_SERVER[$key] !== '')) {
+        return (string)$_SERVER[$key];
     }
 
-    if (isset($_ENV[$key]) && $_ENV[$key] !== '') {
-        return $_ENV[$key];
+    if (array_key_exists($key, $_ENV) && ($allowEmpty || $_ENV[$key] !== '')) {
+        return (string)$_ENV[$key];
     }
 
     return $default;
 }
 
-function env_any(array $keys, ?string $default = null): ?string
+function env_any(array $keys, ?string $default = null, bool $allowEmpty = false): ?string
 {
     foreach ($keys as $key) {
-        $value = env($key);
-        if ($value !== null && $value !== '') {
+        $value = env($key, null, $allowEmpty);
+        if ($value !== null && ($allowEmpty || $value !== '')) {
             return $value;
         }
     }
@@ -108,14 +112,127 @@ function parse_database_url(string $databaseUrl): array
         return [];
     }
 
+    $query = [];
+    if (isset($parts['query'])) {
+        parse_str($parts['query'], $query);
+    }
+
+    $sslParam = strtolower((string)($query['ssl-mode'] ?? $query['sslmode'] ?? $query['ssl'] ?? ''));
+
     return [
-        'host' => $parts['host'],
-        'name' => isset($parts['path']) ? ltrim($parts['path'], '/') : '',
-        'user' => isset($parts['user']) ? $parts['user'] : '',
-        'pass' => isset($parts['pass']) ? $parts['pass'] : '',
+        'scheme' => strtolower((string)$parts['scheme']),
+        'host' => urldecode((string)$parts['host']),
+        'name' => isset($parts['path']) ? urldecode(ltrim((string)$parts['path'], '/')) : '',
+        'user' => isset($parts['user']) ? urldecode((string)$parts['user']) : '',
+        'pass' => isset($parts['pass']) ? urldecode((string)$parts['pass']) : '',
         'port' => isset($parts['port']) ? (string)$parts['port'] : '',
-        'charset' => env('DB_CHARSET', DEFAULT_DB_CHARSET),
+        'charset' => (string)($query['charset'] ?? env('DB_CHARSET', DEFAULT_DB_CHARSET)),
+        'ssl' => in_array($sslParam, ['1', 'true', 'required', 'require', 'verify-ca', 'verify-full'], true),
     ];
+}
+
+function should_use_mysql_ssl(string $host, string $port, bool $urlSsl): bool
+{
+    if ($urlSsl) {
+        return true;
+    }
+
+    $envSsl = strtolower((string)env_any(['DB_SSL', 'MYSQL_SSL', 'DB_SSL_MODE'], ''));
+    if (in_array($envSsl, ['1', 'true', 'yes', 'on', 'required', 'require'], true)) {
+        return true;
+    }
+    if (in_array($envSsl, ['0', 'false', 'no', 'off', 'disabled'], true)) {
+        return false;
+    }
+
+    $lowerHost = strtolower($host);
+    if (
+        strpos($lowerHost, 'tidbcloud.com') !== false ||
+        strpos($lowerHost, 'aivencloud.com') !== false ||
+        strpos($lowerHost, 'psdb.cloud') !== false ||
+        $port === '4000'
+    ) {
+        return true;
+    }
+
+    return false;
+}
+
+function ensure_database_schema(PDO $pdo): void
+{
+    static $checked = false;
+    if ($checked) {
+        return;
+    }
+    $checked = true;
+
+    try {
+        $hasMatches = $pdo->query("SHOW TABLES LIKE 'matches'")->rowCount() > 0;
+        $hasUsers = $pdo->query("SHOW TABLES LIKE 'users'")->rowCount() > 0;
+        if ($hasMatches && $hasUsers) {
+            return;
+        }
+    } catch (Throwable $e) {
+        return;
+    }
+
+    $schemaPath = __DIR__ . '/schema.sql';
+    if (!is_file($schemaPath)) {
+        return;
+    }
+
+    $sql = file_get_contents($schemaPath);
+    if ($sql === false) {
+        return;
+    }
+
+    $sql = preg_replace('!/\*.*?\*/!s', '', $sql);
+    $lines = array_filter(
+        explode("\n", (string)$sql),
+        static function (string $line): bool {
+            $t = trim($line);
+            return $t !== '' && strpos($t, '--') !== 0 && strpos($t, '#') !== 0;
+        }
+    );
+
+    $statements = array_filter(
+        array_map('trim', explode(';', implode("\n", $lines))),
+        static fn(string $stmt): bool => $stmt !== ''
+    );
+
+    foreach ($statements as $stmt) {
+        if (
+            stripos($stmt, 'DROP ') === 0 ||
+            stripos($stmt, 'SET ') === 0 ||
+            stripos($stmt, 'USE ') === 0
+        ) {
+            continue;
+        }
+        try {
+            $pdo->exec($stmt);
+        } catch (Throwable $e) {
+            // Ignore non-fatal schema bootstrap differences across MySQL/TiDB variants
+        }
+    }
+
+    $extraColumns = [
+        ['matches', 'field_setup', "VARCHAR(50) NOT NULL DEFAULT 'normal'"],
+        ['users', 'is_paid_member', 'TINYINT(1) NOT NULL DEFAULT 0'],
+        ['tournament_registrations', 'payment_status', "ENUM('unpaid', 'paid') NOT NULL DEFAULT 'unpaid'"],
+        ['tournament_registrations', 'payment_method', 'VARCHAR(50) DEFAULT NULL'],
+        ['tournament_registrations', 'payment_tx_id', 'VARCHAR(100) DEFAULT NULL'],
+    ];
+
+    foreach ($extraColumns as [$table, $column, $def]) {
+        try {
+            $exists = $pdo->query("SHOW COLUMNS FROM `{$table}` LIKE '{$column}'");
+            if ($exists && $exists->rowCount() === 0) {
+                $pdo->exec("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$def}");
+            }
+        } catch (Throwable $e) {
+            // Continue even if a column already exists
+        }
+    }
 }
 
 function db(): PDO
@@ -127,7 +244,7 @@ function db(): PDO
     }
 
     if (!extension_loaded('pdo_mysql')) {
-        throw new RuntimeException('PDO MySQL extension is not available. Please enable pdo_mysql in PHP.');
+        throw new DatabaseException('PDO MySQL extension is not available. Please enable pdo_mysql in PHP.');
     }
 
     $host = '';
@@ -136,6 +253,7 @@ function db(): PDO
     $pass = '';
     $charset = env_any(['DB_CHARSET'], DEFAULT_DB_CHARSET);
     $port = env_any(['DB_PORT'], '');
+    $urlSsl = false;
 
     $dbUrl = env_any([
         'DATABASE_URL',
@@ -148,25 +266,32 @@ function db(): PDO
     if ($dbUrl !== '') {
         $parsed = parse_database_url($dbUrl);
         if ($parsed !== []) {
+            if (in_array($parsed['scheme'], ['postgres', 'postgresql', 'sqlite'], true)) {
+                throw new DatabaseException(
+                    'Unsupported database type (' . $parsed['scheme'] . '). Cricket Points requires a MySQL-compatible database (e.g., TiDB Cloud, Aiven MySQL, or Clever Cloud) configured via DB_HOST/DB_NAME/DB_USER/DB_PASS or a mysql:// DATABASE_URL.'
+                );
+            }
             $host = $parsed['host'];
             $name = $parsed['name'];
             $user = $parsed['user'];
             $pass = $parsed['pass'];
             $charset = $parsed['charset'] !== '' ? $parsed['charset'] : $charset;
             $port = $parsed['port'];
+            $urlSsl = $parsed['ssl'];
         }
     }
 
     if ($host === '') {
-        $host = env_any(['DB_HOST', 'MYSQL_HOST'], DEFAULT_DB_HOST);
-        $name = env_any(['DB_NAME', 'DB_DATABASE'], DEFAULT_DB_NAME);
-        $user = env_any(['DB_USER', 'DB_USERNAME'], DEFAULT_DB_USER);
-        $pass = env_any(['DB_PASS', 'DB_PASSWORD'], DEFAULT_DB_PASS);
+        $host = (string)env_any(['DB_HOST', 'MYSQL_HOST'], DEFAULT_DB_HOST);
+        $name = (string)env_any(['DB_NAME', 'DB_DATABASE'], DEFAULT_DB_NAME);
+        $user = (string)env_any(['DB_USER', 'DB_USERNAME'], DEFAULT_DB_USER);
+        $pass = (string)env_any(['DB_PASS', 'DB_PASSWORD'], DEFAULT_DB_PASS, true);
     }
 
-    if ($host === '' || $name === '' || $user === '' || $pass === '') {
-        throw new RuntimeException(
-            'Database configuration is missing. Please set DB_HOST, DB_NAME, DB_USER, and DB_PASS or provide DATABASE_URL in Render environment variables.'
+    $isLocalHost = in_array(strtolower($host), ['127.0.0.1', 'localhost'], true);
+    if ($host === '' || $name === '' || $user === '' || ($pass === '' && !$isLocalHost)) {
+        throw new DatabaseException(
+            'Database configuration is missing. Please set DB_HOST, DB_PORT, DB_NAME, DB_USER, and DB_PASS (or a mysql:// DATABASE_URL) in your Render Environment Variables.'
         );
     }
 
@@ -175,17 +300,92 @@ function db(): PDO
         $dsn .= ';port=' . $port;
     }
 
+    $options = [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        PDO::ATTR_EMULATE_PREPARES => false,
+        PDO::ATTR_TIMEOUT => 8,
+    ];
+
+    if (should_use_mysql_ssl($host, (string)$port, $urlSsl)) {
+        $sslCa = (string)env('DB_SSL_CA', '');
+        if ($sslCa !== '' && is_file($sslCa)) {
+            $options[PDO::MYSQL_ATTR_SSL_CA] = $sslCa;
+        } else {
+            if (is_file('/etc/ssl/certs/ca-certificates.crt')) {
+                $options[PDO::MYSQL_ATTR_SSL_CA] = '/etc/ssl/certs/ca-certificates.crt';
+            }
+            if (defined('PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT')) {
+                $options[PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT] = false;
+            }
+        }
+    }
+
     try {
-        $pdo = new PDO($dsn, $user, $pass, [
-            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-            PDO::ATTR_EMULATE_PREPARES => false,
-        ]);
+        $pdo = new PDO($dsn, $user, $pass, $options);
+        try {
+            $pdo->exec("SET SESSION sql_mode = (SELECT REPLACE(@@sql_mode, 'ONLY_FULL_GROUP_BY', ''))");
+        } catch (Throwable $e) {
+            // Ignore if provider restricts changing sql_mode
+        }
+        ensure_database_schema($pdo);
     } catch (PDOException $e) {
-        throw new RuntimeException('Database connection failed: ' . $e->getMessage(), 0, $e);
+        $pdo = null;
+        throw new DatabaseException('Database connection failed: ' . $e->getMessage(), 0, $e);
     }
 
     return $pdo;
+}
+
+if (PHP_SAPI !== 'cli') {
+    set_exception_handler(static function (Throwable $e): void {
+        if (!($e instanceof DatabaseException)) {
+            throw $e;
+        }
+
+        if (!headers_sent()) {
+            http_response_code(503);
+        }
+
+        $uri = (string)($_SERVER['REQUEST_URI'] ?? '');
+        $accept = (string)($_SERVER['HTTP_ACCEPT'] ?? '');
+        $wantsJson = strpos($uri, '/api/') !== false || strpos($accept, 'application/json') !== false;
+
+        if ($wantsJson) {
+            if (!headers_sent()) {
+                header('Content-Type: application/json; charset=utf-8');
+            }
+            echo json_encode([
+                'ok' => false,
+                'error' => $e->getMessage(),
+            ]);
+            exit;
+        }
+
+        $msg = htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8');
+        $isExpiredFreeDb = strpos($e->getMessage(), 'sql12832427') !== false || strpos($e->getMessage(), 'freesqldatabase') !== false;
+
+        echo '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
+            . '<title>Database Setup Required - ' . htmlspecialchars(APP_NAME, ENT_QUOTES, 'UTF-8') . '</title>'
+            . '<style>body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#0b1114;color:#e6f2ec;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:20px}'
+            . '.card{max-width:680px;width:100%;background:#111b21;border:1px solid rgba(21,209,122,.28);border-radius:16px;padding:28px;box-shadow:0 20px 50px rgba(0,0,0,.5)}'
+            . 'h1{margin:0 0 8px;font-size:1.4rem;color:#15d17a}p{line-height:1.6;color:#b7cbc1}'
+            . '.err{background:rgba(220,53,69,.12);border:1px solid rgba(220,53,69,.4);color:#ffb3ba;padding:12px 14px;border-radius:10px;font-family:monospace;font-size:.88rem;word-break:break-word;margin:14px 0}'
+            . 'ol{color:#d5e6dd;line-height:1.7;padding-left:20px}code{background:#0b1114;padding:2px 6px;border-radius:6px;color:#75f5b8;border:1px solid rgba(255,255,255,.08)}'
+            . '</style></head><body><div class="card">'
+            . '<h1>Database Connection Required</h1>'
+            . '<p>The application could not connect to the MySQL database.</p>'
+            . '<div class="err">' . $msg . '</div>'
+            . ($isExpiredFreeDb ? '<p><strong>Note:</strong> Your Render Environment Variables (or old config) still point to the expired <code>sql12832427</code> / <code>freesqldatabase.com</code> account.</p>' : '')
+            . '<p><strong>How to fix on Render:</strong></p>'
+            . '<ol>'
+            . '<li>Create a free MySQL-compatible database (for example on <strong>TiDB Cloud Serverless</strong> or <strong>Aiven</strong>).</li>'
+            . '<li>Open your <strong>Render Dashboard &rarr; cricket-points &rarr; Environment</strong>.</li>'
+            . '<li>Set (or replace) <code>DB_HOST</code>, <code>DB_PORT</code>, <code>DB_NAME</code>, <code>DB_USER</code>, and <code>DB_PASS</code> (and <code>DB_SSL=true</code> if required by your DB host), or set <code>DATABASE_URL</code>.</li>'
+            . '<li>Save changes &mdash; the database tables and default admin user will be created automatically on first load.</li>'
+            . '</ol></div></body></html>';
+        exit;
+    });
 }
 
 function h(?string $v): string
