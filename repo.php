@@ -2,10 +2,39 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/scoring.php';
+
+function sync_pending_gully_stats(PDO $pdo): void
+{
+    static $synced = false;
+    if ($synced) {
+        return;
+    }
+    $synced = true;
+
+    try {
+        $rows = $pdo->query("
+            SELECT id, gully_state
+            FROM matches
+            WHERE gully_state IS NOT NULL
+              AND man_of_match_player_id IS NULL
+        ")->fetchAll() ?: [];
+
+        foreach ($rows as $r) {
+            $st = json_decode((string)$r['gully_state'], true);
+            if (is_array($st) && !empty($st['started']) && (((int)($st['balls'] ?? 0) > 0) || ((int)($st['wickets'] ?? 0) > 0))) {
+                sync_gully_state_to_stats($pdo, (int)$r['id'], $st);
+            }
+        }
+    } catch (Throwable $e) {
+        // Non-fatal fallback
+    }
+}
 
 function fetch_leaderboard(?string $q = null): array
 {
     $pdo = db();
+    sync_pending_gully_stats($pdo);
     $q = trim((string)$q);
     $params = [];
     $where = '';
@@ -109,6 +138,7 @@ function fetch_matches(): array
 function fetch_mom_rows(): array
 {
     $pdo = db();
+    sync_pending_gully_stats($pdo);
     $st = $pdo->query("
       SELECT
         m.id,

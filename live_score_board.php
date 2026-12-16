@@ -4,6 +4,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/access.php';
+require_once __DIR__ . '/scoring.php';
 
 require_admin_or_organizer();
 
@@ -33,6 +34,8 @@ if ($isOrganizer && $ownerId !== null) {
             m.wickets_limit,
             m.status,
             m.gully_state,
+            m.man_of_match_player_id,
+            m.man_of_match_points,
             ta.team_name AS team_a_name,
             tb.team_name AS team_b_name
         FROM matches m
@@ -63,6 +66,8 @@ if ($isOrganizer && $ownerId !== null) {
             m.wickets_limit,
             m.status,
             m.gully_state,
+            m.man_of_match_player_id,
+            m.man_of_match_points,
             ta.team_name AS team_a_name,
             tb.team_name AS team_b_name
         FROM matches m
@@ -323,6 +328,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         'runs' => $inn1Runs,
                         'wickets' => $inn1Wickets,
                         'balls' => $inn1Balls,
+                        'out_player_ids' => is_array($baseState['out_player_ids'] ?? null) ? $baseState['out_player_ids'] : [],
+                        'player_stats' => $baseState['player_stats'] ?? new stdClass(),
                     ],
                     'out_player_ids' => [],
                     'recent_balls' => [],
@@ -344,6 +351,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     ':g' => json_encode($nextState),
                     ':id' => $formMatchId,
                 ]);
+
+                sync_gully_state_to_stats($pdo, $formMatchId, $baseState);
 
                 header("Location: live_score_board.php?match_id={$formMatchId}&innings2_setup=1");
                 exit;
@@ -476,9 +485,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ':id' => $formMatchId,
             ]);
 
+            $momInfo = sync_gully_state_to_stats($pdo, $formMatchId, $decoded);
+
             if ($isAjax) {
                 header('Content-Type: application/json; charset=utf-8');
-                echo json_encode(['success' => true]);
+                echo json_encode(['success' => true, 'mom' => $momInfo]);
                 exit;
             }
 
@@ -516,6 +527,12 @@ $grouped = ($currentMatch && $teamAId > 0 && $teamBId > 0)
 $playersByTeam = $grouped['by_team'];
 $parsedState = $currentMatch ? parse_gully_state($currentMatch['gully_state'] ?? null) : null;
 $isMatchReady = $currentMatch ? is_match_ready_for_scoring($parsedState, $currentMatch) : false;
+
+// Backfill player_match_stats & Man of the Match if match already has play data
+$initialMomInfo = null;
+if ($currentMatch && $parsedState && (((int)($parsedState['balls'] ?? 0) > 0) || ((int)($parsedState['wickets'] ?? 0) > 0))) {
+    $initialMomInfo = sync_gully_state_to_stats($pdo, $matchId, $parsedState);
+}
 $isSecondInningsSetup = $currentMatch
     && !$isMatchReady
     && is_array($parsedState)
@@ -1529,12 +1546,24 @@ if ($isOrganizer) {
         </div>
 
         <div id="matchResultBanner" class="cp-card p-3 mb-3 border border-success d-none" style="background: linear-gradient(145deg, rgba(21,209,122,0.16), rgba(10,18,24,0.95));">
-            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
                 <div>
                     <span class="badge bg-success mb-1">MATCH COMPLETE</span>
-                    <h4 class="fw-bold text-white mb-0" id="matchResultTitle">Match Finished</h4>
+                    <h4 class="fw-bold text-white mb-1" id="matchResultTitle">Match Finished</h4>
+                    <div class="small text-warning fw-semibold" id="matchMomLine">
+                        <?php if ($initialMomInfo): ?>
+                            <i class="fas fa-trophy me-1"></i> Man of the Match: <?= h($initialMomInfo['player_name']) ?> (<?= (int)$initialMomInfo['points'] ?> pts)
+                        <?php endif; ?>
+                    </div>
                 </div>
-                <span class="small cp-muted">Use Undo if you need to correct the final ball.</span>
+                <div class="d-flex flex-wrap gap-2">
+                    <a href="mom.php" class="btn btn-sm btn-warning fw-bold">
+                        <i class="fas fa-trophy me-1"></i> Man of the Match
+                    </a>
+                    <a href="leaderboard.php" class="btn btn-sm btn-outline-success fw-bold">
+                        <i class="fas fa-ranking-star me-1"></i> Leaderboard
+                    </a>
+                </div>
             </div>
         </div>
 
@@ -1695,6 +1724,7 @@ if ($isOrganizer) {
     const inningsCompleteSub = document.getElementById('inningsCompleteSub');
     const matchResultBanner = document.getElementById('matchResultBanner');
     const matchResultTitle = document.getElementById('matchResultTitle');
+    const matchMomLine = document.getElementById('matchMomLine');
     const startSecondInningsBtn = document.getElementById('startSecondInningsBtn');
     const endFirstInningsEarlyBtn = document.getElementById('endFirstInningsEarlyBtn');
 
@@ -1709,8 +1739,10 @@ if ($isOrganizer) {
     function getPlayerStats(pid) {
         const key = String(pid);
         if (!state.player_stats[key]) {
-            state.player_stats[key] = { runs: 0, balls: 0, bowled_balls: 0, runs_conceded: 0, wickets: 0 };
+            state.player_stats[key] = { runs: 0, balls: 0, fours: 0, sixes: 0, bowled_balls: 0, runs_conceded: 0, wickets: 0 };
         }
+        if (state.player_stats[key].fours === undefined) state.player_stats[key].fours = 0;
+        if (state.player_stats[key].sixes === undefined) state.player_stats[key].sixes = 0;
         return state.player_stats[key];
     }
 
@@ -1920,6 +1952,10 @@ if ($isOrganizer) {
             .then(res => {
                 if (res && res.success) {
                     saveStatusText.textContent = 'Auto-saved at ' + new Date().toLocaleTimeString();
+                    if (res.mom && matchMomLine) {
+                        matchMomLine.innerHTML = '<i class="fas fa-trophy me-1"></i>';
+                        matchMomLine.appendChild(document.createTextNode(` Man of the Match: ${res.mom.player_name} (${res.mom.points} pts)`));
+                    }
                 } else if (res && res.error) {
                     saveStatusText.textContent = res.error;
                 }
@@ -2063,6 +2099,8 @@ if ($isOrganizer) {
 
         strikerStats.runs += x;
         strikerStats.balls += 1;
+        if (x === 4) strikerStats.fours += 1;
+        if (x === 6) strikerStats.sixes += 1;
         bowlerStats.bowled_balls += 1;
         bowlerStats.runs_conceded += x;
 
@@ -2126,6 +2164,8 @@ if ($isOrganizer) {
 
         if (extraBatRuns > 0) {
             strikerStats.runs += extraBatRuns;
+            if (extraBatRuns === 4) strikerStats.fours += 1;
+            if (extraBatRuns === 6) strikerStats.sixes += 1;
         }
         strikerStats.balls += 1;
         bowlerStats.runs_conceded += totalBallRuns;
