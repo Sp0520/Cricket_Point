@@ -166,8 +166,19 @@ function is_match_ready_for_scoring(?array $state, array $match): bool
     $strikerId = (int)($state['striker_id'] ?? 0);
     $nonStrikerId = (int)($state['non_striker_id'] ?? 0);
     $bowlerId = (int)($state['bowler_id'] ?? 0);
+    $hasStartedPlay = ((int)($state['balls'] ?? 0) > 0) || ((int)($state['wickets'] ?? 0) > 0);
 
-    return $strikerId > 0 && $nonStrikerId > 0 && $bowlerId > 0 && $strikerId !== $nonStrikerId;
+    if ($strikerId > 0 && $nonStrikerId > 0 && $strikerId === $nonStrikerId) {
+        return false;
+    }
+
+    // Before first ball/wicket, all 3 active players must be chosen.
+    // Once play is underway, allow saving while waiting for next batsman/bowler selection.
+    if (!$hasStartedPlay) {
+        return $strikerId > 0 && $nonStrikerId > 0 && $bowlerId > 0;
+    }
+
+    return true;
 }
 
 function player_belongs_to_list(int $playerId, array $teamPlayers): bool
@@ -242,6 +253,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'striker_id' => $strikerId,
                     'non_striker_id' => $nonStrikerId,
                     'bowler_id' => $bowlerId,
+                    'last_over_bowler_id' => 0,
                     'runs' => 0,
                     'wickets' => 0,
                     'balls' => 0,
@@ -288,6 +300,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if (!is_match_ready_for_scoring($decoded, $targetMatch)) {
             $errMsg = 'Cannot save score until Toss, Striker, Non-Striker, and Bowler are selected.';
+        } else {
+            $outIds = array_map('intval', is_array($decoded['out_player_ids'] ?? null) ? $decoded['out_player_ids'] : []);
+            $sId = (int)($decoded['striker_id'] ?? 0);
+            $nsId = (int)($decoded['non_striker_id'] ?? 0);
+            $bId = (int)($decoded['bowler_id'] ?? 0);
+            $prevBowlerId = (int)($decoded['last_over_bowler_id'] ?? 0);
+
+            $teamA = (int)($targetMatch['team_a_id'] ?? 0);
+            $teamB = (int)($targetMatch['team_b_id'] ?? 0);
+            $groupedSave = load_team_players_grouped($pdo, $teamA, $teamB);
+            $bowlRosterCount = count($groupedSave['by_team'][(int)$decoded['bowling_team_id']] ?? []);
+
+            if (($sId > 0 && in_array($sId, $outIds, true)) || ($nsId > 0 && in_array($nsId, $outIds, true))) {
+                $errMsg = 'An out batsman cannot come back to bat again.';
+            } elseif ($bId > 0 && $prevBowlerId > 0 && $bId === $prevBowlerId && $bowlRosterCount > 1) {
+                $errMsg = 'The same bowler cannot bowl two overs in a row.';
+            } else {
+                $errMsg = '';
+            }
+        }
+
+        if ($errMsg !== '') {
             if ($isAjax) {
                 header('Content-Type: application/json; charset=utf-8');
                 http_response_code(400);
@@ -817,7 +851,7 @@ if ($isOrganizer) {
                     <select id="liveStriker" class="form-select form-select-sm">
                         <option value="">-- Select Striker --</option>
                         <?php foreach ($battingPlayers as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>"><?= h($p['full_name']) ?></option>
+                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -833,7 +867,7 @@ if ($isOrganizer) {
                     <select id="liveNonStriker" class="form-select form-select-sm">
                         <option value="">-- Select Non-Striker --</option>
                         <?php foreach ($battingPlayers as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>"><?= h($p['full_name']) ?></option>
+                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -844,11 +878,12 @@ if ($isOrganizer) {
                     <select id="liveBowler" class="form-select form-select-sm">
                         <option value="">-- Select Bowler --</option>
                         <?php foreach ($bowlingPlayers as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>"><?= h($p['full_name']) ?></option>
+                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
             </div>
+            <div id="liveRulesHint" class="small cp-muted mt-2 d-none"></div>
             <div id="livePlayerGateAlert" class="alert alert-warning mt-2 mb-0 py-2 small d-none"></div>
         </div>
 
@@ -899,6 +934,7 @@ if ($isOrganizer) {
     const root = document.getElementById("gully-root");
     const battingTeamName = <?= json_encode($teamNamesMap[$battingTeamId] ?? 'Batting XI') ?>;
     const wicketsLimit = <?= (int)($currentMatch['wickets_limit'] ?? 10) ?>;
+    const bowlingPlayerCount = <?= count($bowlingPlayers) ?>;
     const playerNameMap = <?= json_encode(
         array_column(array_merge($battingPlayers, $bowlingPlayers), 'full_name', 'id')
     ) ?>;
@@ -919,8 +955,11 @@ if ($isOrganizer) {
     state.striker_id = Number(state.striker_id) || 0;
     state.non_striker_id = Number(state.non_striker_id) || 0;
     state.bowler_id = Number(state.bowler_id) || 0;
+    state.last_over_bowler_id = Number(state.last_over_bowler_id) || 0;
     if (!Array.isArray(state.out_player_ids)) {
         state.out_player_ids = [];
+    } else {
+        state.out_player_ids = state.out_player_ids.map(Number).filter(id => id > 0);
     }
     if (!state.player_stats || typeof state.player_stats !== 'object' || Array.isArray(state.player_stats)) {
         state.player_stats = {};
@@ -930,6 +969,7 @@ if ($isOrganizer) {
     const nonStrikerEl = document.getElementById('liveNonStriker');
     const bowlerEl = document.getElementById('liveBowler');
     const swapStrikeBtn = document.getElementById('swapStrikeBtn');
+    const rulesHint = document.getElementById('liveRulesHint');
     const gateAlert = document.getElementById('livePlayerGateAlert');
     const saveStatusText = document.getElementById('saveStatusText');
 
@@ -962,17 +1002,90 @@ if ($isOrganizer) {
         return (state.runs / (state.balls / 6)).toFixed(2);
     }
 
+    function isInningsAllOut() {
+        return state.wickets >= wicketsLimit;
+    }
+
     function hasValidPlayers() {
-        return state.striker_id > 0 &&
-            state.non_striker_id > 0 &&
-            state.bowler_id > 0 &&
-            state.striker_id !== state.non_striker_id;
+        if (isInningsAllOut()) {
+            return false;
+        }
+        const outSet = new Set(state.out_player_ids.map(Number));
+        if (state.striker_id <= 0 || state.non_striker_id <= 0 || state.bowler_id <= 0) {
+            return false;
+        }
+        if (state.striker_id === state.non_striker_id) {
+            return false;
+        }
+        if (outSet.has(state.striker_id) || outSet.has(state.non_striker_id)) {
+            return false;
+        }
+        if (state.last_over_bowler_id > 0 && state.bowler_id === state.last_over_bowler_id && bowlingPlayerCount > 1) {
+            return false;
+        }
+        return true;
+    }
+
+    function refreshOptionStates() {
+        const outSet = new Set(state.out_player_ids.map(Number));
+
+        [strikerEl, nonStrikerEl].forEach(selectEl => {
+            Array.from(selectEl.options).forEach(opt => {
+                if (!opt.value) return;
+                const pid = Number(opt.value);
+                const baseName = opt.dataset.name || opt.textContent;
+                const isOut = outSet.has(pid);
+                opt.disabled = isOut;
+                opt.textContent = isOut ? `${baseName} (OUT)` : baseName;
+            });
+        });
+
+        if (outSet.has(state.striker_id)) {
+            state.striker_id = 0;
+        }
+        if (outSet.has(state.non_striker_id)) {
+            state.non_striker_id = 0;
+        }
+
+        Array.from(bowlerEl.options).forEach(opt => {
+            if (!opt.value) return;
+            const pid = Number(opt.value);
+            const baseName = opt.dataset.name || opt.textContent;
+            const isPrevBowler = state.last_over_bowler_id > 0 &&
+                pid === state.last_over_bowler_id &&
+                bowlingPlayerCount > 1;
+            opt.disabled = isPrevBowler;
+            opt.textContent = isPrevBowler ? `${baseName} (Bowled previous over)` : baseName;
+        });
+
+        if (state.last_over_bowler_id > 0 && state.bowler_id === state.last_over_bowler_id && bowlingPlayerCount > 1) {
+            state.bowler_id = 0;
+        }
     }
 
     function syncPlayerDropdowns(customNotice = '') {
+        refreshOptionStates();
+
         strikerEl.value = state.striker_id > 0 ? String(state.striker_id) : '';
         nonStrikerEl.value = state.non_striker_id > 0 ? String(state.non_striker_id) : '';
         bowlerEl.value = state.bowler_id > 0 ? String(state.bowler_id) : '';
+
+        const hintParts = [];
+        if (state.last_over_bowler_id > 0 && playerNameMap[state.last_over_bowler_id]) {
+            hintParts.push(`Previous over bowler: ${playerNameMap[state.last_over_bowler_id]} (cannot bowl consecutive overs)`);
+        }
+        if (state.out_player_ids.length > 0) {
+            const outNames = state.out_player_ids.map(id => playerNameMap[id]).filter(Boolean);
+            if (outNames.length > 0) {
+                hintParts.push(`Out: ${outNames.join(', ')}`);
+            }
+        }
+        if (hintParts.length > 0) {
+            rulesHint.textContent = hintParts.join(' • ');
+            rulesHint.classList.remove('d-none');
+        } else {
+            rulesHint.classList.add('d-none');
+        }
 
         const valid = hasValidPlayers();
         document.querySelectorAll('.score-action-btn').forEach(btn => {
@@ -981,8 +1094,12 @@ if ($isOrganizer) {
 
         if (!valid) {
             let msg = 'Scoring locked: ';
-            if (state.striker_id > 0 && state.striker_id === state.non_striker_id) {
+            if (isInningsAllOut()) {
+                msg = 'Innings Complete! Wickets limit reached.';
+            } else if (state.striker_id > 0 && state.striker_id === state.non_striker_id) {
                 msg += 'Striker and Non-Striker cannot be the same batsman.';
+            } else if (state.bowler_id === 0 && state.last_over_bowler_id > 0 && bowlingPlayerCount > 1) {
+                msg += 'Over complete! Choose a new bowler for this over (previous over bowler cannot bowl 2 overs in a row).';
             } else {
                 msg += 'Please select Striker, Non-Striker, and Bowler above before scoring.';
             }
@@ -1038,7 +1155,8 @@ if ($isOrganizer) {
     }
 
     function autoSaveState() {
-        if (!hasValidPlayers()) return;
+        const hasStartedPlay = state.balls > 0 || state.wickets > 0;
+        if (!hasValidPlayers() && !hasStartedPlay) return;
         const body = new FormData();
         body.append('action', 'save_score');
         body.append('ajax', '1');
@@ -1050,6 +1168,8 @@ if ($isOrganizer) {
             .then(res => {
                 if (res && res.success) {
                     saveStatusText.textContent = 'Auto-saved at ' + new Date().toLocaleTimeString();
+                } else if (res && res.error) {
+                    saveStatusText.textContent = res.error;
                 }
             })
             .catch(() => {});
@@ -1105,7 +1225,16 @@ if ($isOrganizer) {
         let notice = '';
         if (state.balls > 0 && state.balls % 6 === 0) {
             swapStrike();
-            notice = 'Over complete! Confirm or select the Bowler for the next over.';
+            state.last_over_bowler_id = state.bowler_id;
+            if (bowlingPlayerCount > 1) {
+                state.bowler_id = 0;
+                notice = 'Over complete! Choose a new bowler for the next over (previous over bowler cannot bowl consecutive overs).';
+            } else {
+                notice = 'Over complete! Only 1 bowler in team roster — add more bowlers in Team Players to rotate overs.';
+            }
+        } else if (state.balls % 6 === 1 && state.last_over_bowler_id > 0) {
+            // Once the new over's first legal ball is bowled, clear previous-over restriction
+            // only at the end of THIS over (handled when balls % 6 === 0 above).
         }
 
         render(notice);
@@ -1162,37 +1291,62 @@ if ($isOrganizer) {
         state.wickets += 1;
         state.balls += 1;
 
+        const overCompleted = state.balls > 0 && state.balls % 6 === 0;
+        if (overCompleted) {
+            state.last_over_bowler_id = state.bowler_id;
+            if (bowlingPlayerCount > 1) {
+                state.bowler_id = 0;
+            }
+        }
+
         let notice = '';
         if (state.wickets < wicketsLimit) {
             state.striker_id = 0;
-            notice = 'Wicket! Select the next Striker above to continue scoring.';
+            if (overCompleted && bowlingPlayerCount > 1) {
+                notice = 'Wicket & Over complete! Select the next Striker (out batsmen cannot bat again) and choose a new Bowler.';
+            } else {
+                notice = 'Wicket! Select the next Striker above (out batsmen cannot bat again).';
+            }
         } else {
             notice = 'All out / wickets limit reached!';
         }
 
         render(notice);
         syncGully3D({ id: Date.now(), runs: 0, extra_type: 'none', is_wicket: true, wicket_type: 'bowled' });
-        if (hasValidPlayers()) {
-            autoSaveState();
-        }
+        autoSaveState();
     }
 
     strikerEl.addEventListener('change', () => {
-        state.striker_id = Number(strikerEl.value) || 0;
+        const picked = Number(strikerEl.value) || 0;
+        if (picked > 0 && state.out_player_ids.includes(picked)) {
+            render('That batsman is already OUT and cannot bat again.');
+            return;
+        }
+        state.striker_id = picked;
         render();
         syncGully3D();
         autoSaveState();
     });
 
     nonStrikerEl.addEventListener('change', () => {
-        state.non_striker_id = Number(nonStrikerEl.value) || 0;
+        const picked = Number(nonStrikerEl.value) || 0;
+        if (picked > 0 && state.out_player_ids.includes(picked)) {
+            render('That batsman is already OUT and cannot bat again.');
+            return;
+        }
+        state.non_striker_id = picked;
         render();
         syncGully3D();
         autoSaveState();
     });
 
     bowlerEl.addEventListener('change', () => {
-        state.bowler_id = Number(bowlerEl.value) || 0;
+        const picked = Number(bowlerEl.value) || 0;
+        if (picked > 0 && state.last_over_bowler_id > 0 && picked === state.last_over_bowler_id && bowlingPlayerCount > 1) {
+            render('That bowler bowled the previous over and cannot bowl two overs in a row.');
+            return;
+        }
+        state.bowler_id = picked;
         render();
         syncGully3D();
         autoSaveState();
@@ -1223,7 +1377,8 @@ if ($isOrganizer) {
     });
 
     document.getElementById("gully-save").onclick = function() {
-        if (!hasValidPlayers()) {
+        const hasStartedPlay = state.balls > 0 || state.wickets > 0;
+        if (!hasValidPlayers() && !hasStartedPlay) {
             syncPlayerDropdowns('Cannot save: select Striker, Non-Striker, and Bowler first.');
             return;
         }

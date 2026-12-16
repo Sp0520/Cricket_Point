@@ -44,14 +44,17 @@ if (!$isDemoMode) {
         ? json_decode((string)$match['gully_state'], true)
         : null;
 
+    $gHasPlay = is_array($gullyState) && (((int)($gullyState['balls'] ?? 0) > 0) || ((int)($gullyState['wickets'] ?? 0) > 0));
     $hasGullyReady = is_array($gullyState)
         && !empty($gullyState['started'])
         && (int)($gullyState['batting_team_id'] ?? 0) > 0
         && (int)($gullyState['bowling_team_id'] ?? 0) > 0
-        && (int)($gullyState['striker_id'] ?? 0) > 0
-        && (int)($gullyState['non_striker_id'] ?? 0) > 0
-        && (int)($gullyState['bowler_id'] ?? 0) > 0
-        && (int)$gullyState['striker_id'] !== (int)$gullyState['non_striker_id'];
+        && ($gHasPlay || (
+            (int)($gullyState['striker_id'] ?? 0) > 0
+            && (int)($gullyState['non_striker_id'] ?? 0) > 0
+            && (int)($gullyState['bowler_id'] ?? 0) > 0
+            && (int)$gullyState['striker_id'] !== (int)$gullyState['non_striker_id']
+        ));
 
     $hasBallByBallReady = $ballCount > 0
         && (int)($match['batting_team_id'] ?? 0) > 0

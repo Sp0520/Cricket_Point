@@ -47,14 +47,18 @@ try {
             ? json_decode((string)$match['gully_state'], true)
             : null;
 
+        $gBatTeamId = is_array($gullyState) ? (int)($gullyState['batting_team_id'] ?? 0) : 0;
+        $gBowlTeamId = is_array($gullyState) ? (int)($gullyState['bowling_team_id'] ?? 0) : 0;
+        $gStrikerId = is_array($gullyState) ? (int)($gullyState['striker_id'] ?? 0) : 0;
+        $gNonStrikerId = is_array($gullyState) ? (int)($gullyState['non_striker_id'] ?? 0) : 0;
+        $gBowlerId = is_array($gullyState) ? (int)($gullyState['bowler_id'] ?? 0) : 0;
+        $gHasPlay = is_array($gullyState) && (((int)($gullyState['balls'] ?? 0) > 0) || ((int)($gullyState['wickets'] ?? 0) > 0));
+
         $hasGullyPlayers = is_array($gullyState)
             && !empty($gullyState['started'])
-            && (int)($gullyState['batting_team_id'] ?? 0) > 0
-            && (int)($gullyState['bowling_team_id'] ?? 0) > 0
-            && (int)($gullyState['striker_id'] ?? 0) > 0
-            && (int)($gullyState['non_striker_id'] ?? 0) > 0
-            && (int)($gullyState['bowler_id'] ?? 0) > 0
-            && (int)$gullyState['striker_id'] !== (int)$gullyState['non_striker_id'];
+            && $gBatTeamId > 0
+            && $gBowlTeamId > 0
+            && ($gHasPlay || ($gStrikerId > 0 && $gNonStrikerId > 0 && $gBowlerId > 0 && $gStrikerId !== $gNonStrikerId));
 
         if (!$hasGullyPlayers) {
             echo json_encode([
@@ -67,19 +71,15 @@ try {
             exit;
         }
 
-        $gBatTeamId = (int)$gullyState['batting_team_id'];
-        $gBowlTeamId = (int)$gullyState['bowling_team_id'];
-        $gStrikerId = (int)$gullyState['striker_id'];
-        $gNonStrikerId = (int)$gullyState['non_striker_id'];
-        $gBowlerId = (int)$gullyState['bowler_id'];
-
-        $playerIds = array_values(array_unique([$gStrikerId, $gNonStrikerId, $gBowlerId]));
-        $ph = implode(',', array_fill(0, count($playerIds), '?'));
-        $stPlayers = $pdo->prepare("SELECT id, full_name FROM players WHERE id IN ($ph)");
-        $stPlayers->execute($playerIds);
+        $playerIds = array_values(array_unique(array_filter([$gStrikerId, $gNonStrikerId, $gBowlerId], static fn(int $id): bool => $id > 0)));
         $playerNames = [];
-        foreach ($stPlayers->fetchAll() as $row) {
-            $playerNames[(int)$row['id']] = (string)$row['full_name'];
+        if ($playerIds !== []) {
+            $ph = implode(',', array_fill(0, count($playerIds), '?'));
+            $stPlayers = $pdo->prepare("SELECT id, full_name FROM players WHERE id IN ($ph)");
+            $stPlayers->execute($playerIds);
+            foreach ($stPlayers->fetchAll() as $row) {
+                $playerNames[(int)$row['id']] = (string)$row['full_name'];
+            }
         }
 
         $teamIds = array_values(array_unique([$gBatTeamId, $gBowlTeamId]));
