@@ -912,6 +912,24 @@ if ($isOrganizer) {
                 <button class="btn btn-dark" data-undo="1">Undo</button>
             </div>
 
+            <div id="noBallOptionsBox" class="cp-card p-3 mt-3 mx-auto border border-warning d-none" style="max-width: 640px; background: rgba(250, 204, 21, 0.08);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold text-warning small">
+                        <i class="fas fa-triangle-exclamation me-1"></i> No Ball &mdash; Select Runs Scored
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="cancelNoBallBtn">Cancel</button>
+                </div>
+                <div class="d-flex flex-wrap gap-2 justify-content-center">
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="0">NB + 0 (1)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="1">NB + 1 (2)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="2">NB + 2 (3)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="3">NB + 3 (4)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="4">NB + 4 (5)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="5">NB + 5 (6)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="6">NB + 6 (7)</button>
+                </div>
+            </div>
+
             <hr>
 
             <button id="gully-save" class="btn btn-outline-success">Save Scoreboard</button>
@@ -972,6 +990,8 @@ if ($isOrganizer) {
     const rulesHint = document.getElementById('liveRulesHint');
     const gateAlert = document.getElementById('livePlayerGateAlert');
     const saveStatusText = document.getElementById('saveStatusText');
+    const noBallOptionsBox = document.getElementById('noBallOptionsBox');
+    const cancelNoBallBtn = document.getElementById('cancelNoBallBtn');
 
     let history = [];
     let gullyField3d = null;
@@ -1192,7 +1212,20 @@ if ($isOrganizer) {
         state.non_striker_id = tmp;
     }
 
+    function hideNoBallOptions() {
+        noBallOptionsBox.classList.add('d-none');
+    }
+
+    function openNoBallOptions() {
+        if (!hasValidPlayers()) {
+            syncPlayerDropdowns();
+            return;
+        }
+        noBallOptionsBox.classList.toggle('d-none');
+    }
+
     function undo() {
+        hideNoBallOptions();
         if (!history.length) return;
         state = JSON.parse(history.pop());
         render();
@@ -1201,6 +1234,7 @@ if ($isOrganizer) {
     }
 
     function addRun(x) {
+        hideNoBallOptions();
         if (!hasValidPlayers()) {
             syncPlayerDropdowns();
             return;
@@ -1243,6 +1277,7 @@ if ($isOrganizer) {
     }
 
     function wide() {
+        hideNoBallOptions();
         if (!hasValidPlayers()) {
             syncPlayerDropdowns();
             return;
@@ -1256,21 +1291,35 @@ if ($isOrganizer) {
         autoSaveState();
     }
 
-    function nb() {
+    function nb(extraBatRuns = 0) {
+        hideNoBallOptions();
         if (!hasValidPlayers()) {
             syncPlayerDropdowns();
             return;
         }
         saveHist();
+        const strikerStats = getPlayerStats(state.striker_id);
         const bowlerStats = getPlayerStats(state.bowler_id);
-        bowlerStats.runs_conceded += 1;
-        state.runs += 1;
-        render();
-        syncGully3D({ id: Date.now(), runs: 0, extra_type: 'no_ball', is_wicket: false, wicket_type: 'none' });
+        const totalBallRuns = 1 + extraBatRuns;
+
+        if (extraBatRuns > 0) {
+            strikerStats.runs += extraBatRuns;
+        }
+        strikerStats.balls += 1;
+        bowlerStats.runs_conceded += totalBallRuns;
+        state.runs += totalBallRuns;
+
+        if (extraBatRuns % 2 === 1) {
+            swapStrike();
+        }
+
+        render(`No Ball + ${extraBatRuns} run${extraBatRuns === 1 ? '' : 's'} (${totalBallRuns} total) — Free Hit next ball!`);
+        syncGully3D({ id: Date.now(), runs: extraBatRuns, extra_type: 'no_ball', is_wicket: false, wicket_type: 'none' });
         autoSaveState();
     }
 
     function wicket() {
+        hideNoBallOptions();
         if (!hasValidPlayers()) {
             syncPlayerDropdowns();
             return;
@@ -1359,6 +1408,8 @@ if ($isOrganizer) {
         autoSaveState();
     });
 
+    cancelNoBallBtn.addEventListener('click', hideNoBallOptions);
+
     root.addEventListener("click", e => {
         const btn = e.target.closest('button');
         if (!btn) return;
@@ -1368,7 +1419,9 @@ if ($isOrganizer) {
         } else if (btn.dataset.extra === "wd") {
             wide();
         } else if (btn.dataset.extra === "nb") {
-            nb();
+            openNoBallOptions();
+        } else if (btn.dataset.nbRun !== undefined) {
+            nb(parseInt(btn.dataset.nbRun, 10));
         } else if (btn.dataset.wicket) {
             wicket();
         } else if (btn.dataset.undo) {
