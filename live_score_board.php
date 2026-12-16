@@ -1110,81 +1110,6 @@ if ($isOrganizer) {
 
     <div id="gully-root" data-initial='<?= h(json_encode($parsedState)) ?>'>
 
-        <!-- Active Batsmen & Bowler Broadcast Cards -->
-        <div class="row g-2 align-items-stretch mb-3">
-            <div class="col-lg-4">
-                <div class="sb-player-card is-striker">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50" style="font-size:0.68rem;">
-                            <i class="fas fa-star me-1"></i> ON STRIKE
-                        </span>
-                        <span class="small cp-muted"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?></span>
-                    </div>
-                    <select id="liveStriker" class="form-select form-select-sm">
-                        <option value="">-- Select Striker --</option>
-                        <?php foreach ($battingPlayers as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="sb-player-stat-line" id="strikerStatLine">
-                        <span>Runs: 0 (0)</span>
-                        <span>SR: 0.0</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-1 d-flex align-items-center justify-content-center py-1">
-                <button type="button" id="swapStrikeBtn" class="sb-swap-btn" title="Swap Striker and Non-Striker">
-                    <i class="fas fa-right-left"></i>
-                </button>
-            </div>
-
-            <div class="col-lg-3">
-                <div class="sb-player-card">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary" style="font-size:0.68rem;">
-                            NON-STRIKER
-                        </span>
-                        <span class="small cp-muted"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?></span>
-                    </div>
-                    <select id="liveNonStriker" class="form-select form-select-sm">
-                        <option value="">-- Select Non-Striker --</option>
-                        <?php foreach ($battingPlayers as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="sb-player-stat-line" id="nonStrikerStatLine">
-                        <span>Runs: 0 (0)</span>
-                        <span>SR: 0.0</span>
-                    </div>
-                </div>
-            </div>
-
-            <div class="col-lg-4">
-                <div class="sb-player-card is-bowler">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-50" style="font-size:0.68rem;">
-                            <i class="fas fa-bolt me-1"></i> BOWLING
-                        </span>
-                        <span class="small cp-muted"><?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling') ?></span>
-                    </div>
-                    <select id="liveBowler" class="form-select form-select-sm">
-                        <option value="">-- Select Bowler --</option>
-                        <?php foreach ($bowlingPlayers as $p): ?>
-                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
-                        <?php endforeach; ?>
-                    </select>
-                    <div class="sb-player-stat-line" id="bowlerStatLine">
-                        <span>0.0 Ov &bull; 0-0</span>
-                        <span>Econ: 0.00</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <div id="liveRulesHint" class="small cp-muted mb-2 d-none"></div>
-        <div id="livePlayerGateAlert" class="alert alert-warning mb-3 py-2 small d-none"></div>
-
         <!-- 3D Stadium Preview -->
         <div class="mb-3 rounded-4 overflow-hidden border border-secondary position-relative" style="height: 300px; background: #060b10;">
             <div id="gullyField3d" style="width: 100%; height: 100%;"></div>
@@ -1251,6 +1176,81 @@ if ($isOrganizer) {
                 </div>
             </div>
         </div>
+
+        <!-- Active Batsmen & Bowler Controls (Right Above Scoring Keypad) -->
+        <div class="row g-2 align-items-stretch mb-3">
+            <div class="col-lg-4">
+                <div class="sb-player-card is-striker" id="strikerCard">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50" style="font-size:0.68rem;">
+                            <i class="fas fa-star me-1"></i> ON STRIKE
+                        </span>
+                        <span class="small cp-muted"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?></span>
+                    </div>
+                    <select id="liveStriker" class="form-select form-select-sm">
+                        <option value="">-- Select Striker --</option>
+                        <?php foreach ($battingPlayers as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="sb-player-stat-line" id="strikerStatLine">
+                        <span>Runs: 0 (0)</span>
+                        <span>SR: 0.0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-1 d-flex align-items-center justify-content-center py-1">
+                <button type="button" id="swapStrikeBtn" class="sb-swap-btn" title="Swap Striker and Non-Striker">
+                    <i class="fas fa-right-left"></i>
+                </button>
+            </div>
+
+            <div class="col-lg-3">
+                <div class="sb-player-card" id="nonStrikerCard">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary" style="font-size:0.68rem;">
+                            NON-STRIKER
+                        </span>
+                        <span class="small cp-muted"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?></span>
+                    </div>
+                    <select id="liveNonStriker" class="form-select form-select-sm">
+                        <option value="">-- Select Non-Striker --</option>
+                        <?php foreach ($battingPlayers as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="sb-player-stat-line" id="nonStrikerStatLine">
+                        <span>Runs: 0 (0)</span>
+                        <span>SR: 0.0</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="sb-player-card is-bowler" id="bowlerCard">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-50" style="font-size:0.68rem;">
+                            <i class="fas fa-bolt me-1"></i> BOWLING
+                        </span>
+                        <span class="small cp-muted"><?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling') ?></span>
+                    </div>
+                    <select id="liveBowler" class="form-select form-select-sm">
+                        <option value="">-- Select Bowler --</option>
+                        <?php foreach ($bowlingPlayers as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <div class="sb-player-stat-line" id="bowlerStatLine">
+                        <span>0.0 Ov &bull; 0-0</span>
+                        <span>Econ: 0.00</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="liveRulesHint" class="small cp-muted mb-2 d-none"></div>
+        <div id="livePlayerGateAlert" class="alert alert-warning mb-3 py-2 small d-none"></div>
 
         <!-- Tactile Broadcast Scoring Keypad -->
         <div class="sb-keypad-card">
@@ -1487,6 +1487,10 @@ if ($isOrganizer) {
         nonStrikerEl.value = state.non_striker_id > 0 ? String(state.non_striker_id) : '';
         bowlerEl.value = state.bowler_id > 0 ? String(state.bowler_id) : '';
 
+        document.getElementById('strikerCard').classList.toggle('border-warning', state.striker_id <= 0);
+        document.getElementById('nonStrikerCard').classList.toggle('border-warning', state.non_striker_id <= 0 || state.striker_id === state.non_striker_id);
+        document.getElementById('bowlerCard').classList.toggle('border-warning', state.bowler_id <= 0);
+
         const hintParts = [];
         if (state.last_over_bowler_id > 0 && playerNameMap[state.last_over_bowler_id]) {
             hintParts.push(`Previous over bowler: ${playerNameMap[state.last_over_bowler_id]} (cannot bowl consecutive overs)`);
@@ -1516,15 +1520,15 @@ if ($isOrganizer) {
             } else if (state.striker_id > 0 && state.striker_id === state.non_striker_id) {
                 msg += 'Striker and Non-Striker cannot be the same batsman.';
             } else if (state.bowler_id === 0 && state.last_over_bowler_id > 0 && bowlingPlayerCount > 1) {
-                msg += 'Over complete! Choose a new bowler for this over (previous over bowler cannot bowl 2 overs in a row).';
+                msg += 'Over complete! Choose a new bowler below (previous over bowler cannot bowl 2 overs in a row).';
             } else {
-                msg += 'Please select Striker, Non-Striker, and Bowler above before scoring.';
+                msg += 'Please select Striker, Non-Striker, and Bowler before scoring.';
             }
             gateAlert.textContent = customNotice || msg;
-            gateAlert.className = 'alert alert-warning mt-2 mb-0 py-2 small';
+            gateAlert.className = 'alert alert-warning mb-3 py-2 small';
         } else if (customNotice) {
             gateAlert.textContent = customNotice;
-            gateAlert.className = 'alert alert-info mt-2 mb-0 py-2 small';
+            gateAlert.className = 'alert alert-info mb-3 py-2 small';
         } else {
             gateAlert.classList.add('d-none');
         }
