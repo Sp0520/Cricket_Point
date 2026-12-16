@@ -37,6 +37,7 @@ require_once __DIR__ . '/header.php';
       </p>
       <div class="d-flex flex-wrap gap-2">
         <a class="btn btn-cp px-4" href="match_scoreboard.php"><i class="fas fa-vr-cardboard me-1"></i> 3D Live Scoreboard</a>
+        <a class="btn btn-outline-success px-4" href="world_matches.php"><i class="fas fa-globe me-1"></i> World &amp; IPL Live</a>
         <?php if ($isPlayer): ?>
           <a class="btn btn-outline-light px-4" href="player_dashboard.php">Player Dashboard</a>
         <?php endif; ?>
@@ -98,8 +99,11 @@ require_once __DIR__ . '/header.php';
 <?php endif; ?>
 
 <div class="row g-3 mb-4">
-  <div class="col-12">
-    <h2 class="h4 fw-bold mb-3">Match centre</h2>
+  <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <h2 class="h4 fw-bold mb-0">Match centre</h2>
+    <a class="btn btn-sm btn-outline-success" href="world_matches.php">
+      <i class="fas fa-globe me-1"></i> View International &amp; IPL Live Scores
+    </a>
   </div>
   <div class="col-lg-7">
     <div class="cp-card p-3 p-md-4 h-100">

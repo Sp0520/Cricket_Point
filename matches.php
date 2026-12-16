@@ -8,11 +8,14 @@ $matches = fetch_matches();
 
 ?>
 
-<div class="d-flex justify-content-between align-items-end mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-end gap-2 mb-3">
   <div>
     <h2 class="fw-bold mb-1">Match List</h2>
     <div class="cp-muted">Matches and their Man of the Match (auto-selected by points).</div>
   </div>
+  <a class="btn btn-sm btn-outline-success px-3" href="world_matches.php">
+    <i class="fas fa-globe me-1"></i> International &amp; IPL Live Scores
+  </a>
 </div>
 
 <div class="row g-3">
