@@ -902,7 +902,7 @@ if ($isOrganizer) {
     </div>
 </form>
 
-<?php elseif ($setupError !== ''): ?>
+<?php if ($setupError !== ''): ?>
     <div class="alert alert-danger"><?= h($setupError) ?></div>
 <?php elseif (isset($_GET['started'])): ?>
     <div class="alert alert-success">Toss & opening players saved. Match is now live!</div>
