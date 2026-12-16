@@ -406,10 +406,29 @@ $bowlingPlayers = $bowlingTeamId > 0 ? ($playersByTeam[$bowlingTeamId] ?? []) : 
 require_once __DIR__ . '/header.php';
 ?>
 
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+
 <style>
+.sb-shell {
+    font-family: 'Outfit', sans-serif;
+}
+.sb-live-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #15d17a;
+    box-shadow: 0 0 0 0 rgba(21, 209, 122, 0.7);
+    animation: sbPulse 1.6s infinite;
+}
+@keyframes sbPulse {
+    0% { box-shadow: 0 0 0 0 rgba(21, 209, 122, 0.7); }
+    70% { box-shadow: 0 0 0 8px rgba(21, 209, 122, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(21, 209, 122, 0); }
+}
 .toss-coin-box {
-    width: 82px;
-    height: 82px;
+    width: 88px;
+    height: 88px;
     border-radius: 50%;
     margin: 0 auto;
     display: flex;
@@ -421,7 +440,7 @@ require_once __DIR__ . '/header.php';
     background: radial-gradient(circle at 30% 30%, #fde047, #ca8a04);
     color: #1c1917;
     border: 3px solid #fef08a;
-    box-shadow: 0 0 24px rgba(250, 204, 21, 0.35);
+    box-shadow: 0 0 28px rgba(250, 204, 21, 0.4);
     transition: transform 0.6s ease;
 }
 .toss-coin-box.flipping {
@@ -434,26 +453,276 @@ require_once __DIR__ . '/header.php';
 }
 .team-pick-btn {
     border: 1px solid rgba(255, 255, 255, 0.16);
-    background: rgba(255, 255, 255, 0.03);
+    background: linear-gradient(145deg, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0.02));
     color: #eef8f3;
-    border-radius: 12px;
-    padding: 0.85rem 1rem;
-    transition: all 0.18s ease;
+    border-radius: 14px;
+    padding: 0.95rem 1rem;
+    transition: all 0.2s ease;
     cursor: pointer;
     text-align: center;
 }
 .team-pick-btn:hover {
     border-color: rgba(21, 209, 122, 0.55);
-    background: rgba(21, 209, 122, 0.08);
+    background: rgba(21, 209, 122, 0.09);
+    transform: translateY(-2px);
 }
 .team-pick-btn.active {
     border-color: #15d17a;
     background: rgba(21, 209, 122, 0.18);
-    box-shadow: 0 0 0 2px rgba(21, 209, 122, 0.25);
+    box-shadow: 0 0 0 2px rgba(21, 209, 122, 0.28), 0 10px 24px rgba(21, 209, 122, 0.15);
+}
+
+/* Broadcast Player Cards */
+.sb-player-card {
+    background: linear-gradient(160deg, rgba(19, 32, 41, 0.95), rgba(10, 17, 23, 0.98));
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 14px;
+    padding: 0.8rem 0.9rem;
+    height: 100%;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.sb-player-card.is-striker {
+    border-color: rgba(21, 209, 122, 0.6);
+    box-shadow: 0 0 18px rgba(21, 209, 122, 0.12);
+}
+.sb-player-card.is-bowler {
+    border-color: rgba(56, 189, 248, 0.45);
+    box-shadow: 0 0 18px rgba(56, 189, 248, 0.08);
+}
+.sb-player-stat-line {
+    font-size: 0.78rem;
+    color: #9bb8aa;
+    margin-top: 0.35rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+.sb-swap-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    background: rgba(56, 189, 248, 0.12);
+    color: #7dd3fc;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s ease;
+}
+.sb-swap-btn:hover {
+    background: rgba(56, 189, 248, 0.25);
+    color: #ffffff;
+    transform: rotate(180deg);
+}
+
+/* Broadcast Scorebug Card */
+.sb-scorebug {
+    background:
+        radial-gradient(600px 220px at 50% -20%, rgba(21, 209, 122, 0.2), transparent 70%),
+        linear-gradient(180deg, #0e1a22 0%, #081016 100%);
+    border: 1px solid rgba(21, 209, 122, 0.35);
+    border-radius: 18px;
+    padding: 1.25rem 1.35rem;
+    box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.sb-score-digits {
+    font-size: clamp(2.4rem, 4.5vw, 3.5rem);
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -1px;
+    background: linear-gradient(180deg, #ffffff 30%, #bbf7d0 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+.sb-overs-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.35rem 0.8rem;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.07);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    font-weight: 700;
+    font-size: 0.95rem;
+    color: #e2e8f0;
+}
+.sb-stat-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 0.55rem 0.75rem;
+    text-align: center;
+}
+.sb-stat-label {
+    font-size: 0.68rem;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: #94a3b8;
+}
+.sb-stat-val {
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #4ade80;
+}
+.sb-stat-val.cyan { color: #38bdf8; }
+.sb-stat-val.amber { color: #facc15; }
+
+/* Recent Balls Strip */
+.sb-ball-strip {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}
+.sb-ball-chip {
+    min-width: 34px;
+    height: 34px;
+    padding: 0 8px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 0.8rem;
+    font-weight: 800;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    animation: chipPop 0.22s ease-out;
+}
+@keyframes chipPop {
+    0% { transform: scale(0.7); opacity: 0.3; }
+    100% { transform: scale(1); opacity: 1; }
+}
+.sb-ball-chip.dot { background: rgba(100, 116, 139, 0.25); color: #cbd5e1; }
+.sb-ball-chip.run { background: rgba(21, 209, 122, 0.18); border-color: rgba(21, 209, 122, 0.45); color: #4ade80; }
+.sb-ball-chip.four { background: rgba(37, 99, 235, 0.3); border-color: rgba(96, 165, 250, 0.7); color: #93c5fd; }
+.sb-ball-chip.six { background: linear-gradient(135deg, rgba(168, 85, 247, 0.42), rgba(234, 179, 8, 0.35)); border-color: rgba(250, 204, 21, 0.75); color: #fef08a; }
+.sb-ball-chip.extra { background: rgba(245, 158, 11, 0.22); border-color: rgba(251, 191, 36, 0.6); color: #fde68a; }
+.sb-ball-chip.wicket { background: rgba(220, 38, 38, 0.35); border-color: rgba(248, 113, 113, 0.75); color: #fecaca; }
+
+/* Tactile Broadcast Scoring Pad */
+.sb-keypad-card {
+    background: linear-gradient(180deg, rgba(15, 23, 30, 0.96), rgba(9, 14, 19, 0.98));
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 18px;
+    padding: 1.15rem;
+}
+.sb-runs-grid {
+    display: grid;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 10px;
+}
+@media (max-width: 576px) {
+    .sb-runs-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+}
+.sb-key {
+    border-radius: 14px;
+    font-weight: 800;
+    font-size: 1.05rem;
+    padding: 0.75rem 0.5rem;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    transition: transform 0.12s ease, box-shadow 0.18s ease, filter 0.18s ease;
+    display: inline-flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    line-height: 1.1;
+}
+.sb-key small {
+    font-size: 0.62rem;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    opacity: 0.85;
+    margin-top: 3px;
+}
+.sb-key:not(:disabled):hover {
+    transform: translateY(-2px);
+    filter: brightness(1.1);
+}
+.sb-key:not(:disabled):active {
+    transform: scale(0.95);
+}
+.sb-key:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+}
+.sb-key-dot {
+    background: linear-gradient(145deg, #1e293b, #0f172a);
+    color: #e2e8f0;
+}
+.sb-key-run {
+    background: linear-gradient(145deg, #15803d, #166534);
+    border-color: rgba(74, 222, 128, 0.45);
+    color: #ffffff;
+    box-shadow: 0 6px 16px rgba(21, 128, 61, 0.25);
+}
+.sb-key-four {
+    background: linear-gradient(145deg, #2563eb, #1d4ed8);
+    border-color: rgba(147, 197, 253, 0.65);
+    color: #ffffff;
+    box-shadow: 0 6px 18px rgba(37, 99, 235, 0.35);
+}
+.sb-key-six {
+    background: linear-gradient(145deg, #9333ea, #c026d3);
+    border-color: rgba(250, 204, 21, 0.7);
+    color: #fef08a;
+    box-shadow: 0 6px 20px rgba(147, 51, 234, 0.35);
+}
+.sb-actions-row {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+}
+@media (max-width: 576px) {
+    .sb-actions-row {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+.sb-key-extra {
+    background: linear-gradient(145deg, #f59e0b, #d97706);
+    border-color: rgba(253, 224, 71, 0.6);
+    color: #1c1917;
+    box-shadow: 0 6px 16px rgba(245, 158, 11, 0.25);
+}
+.sb-key-wicket {
+    background: linear-gradient(145deg, #ef4444, #b91c1c);
+    border-color: rgba(254, 202, 202, 0.55);
+    color: #ffffff;
+    box-shadow: 0 6px 18px rgba(220, 38, 38, 0.35);
+}
+.sb-key-undo {
+    background: linear-gradient(145deg, #27303f, #161c26);
+    border-color: rgba(255, 255, 255, 0.18);
+    color: #cbd5e1;
+}
+.sb-nb-drawer {
+    background: linear-gradient(145deg, rgba(245, 158, 11, 0.14), rgba(180, 83, 9, 0.1));
+    border: 1px solid rgba(251, 191, 36, 0.5);
+    border-radius: 14px;
+    padding: 0.9rem 1rem;
+    box-shadow: 0 10px 26px rgba(245, 158, 11, 0.15);
+}
+.sb-freehit-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0.28rem 0.75rem;
+    border-radius: 999px;
+    font-size: 0.74rem;
+    font-weight: 800;
+    letter-spacing: 0.8px;
+    background: linear-gradient(90deg, #dc2626, #f59e0b);
+    color: #ffffff;
+    box-shadow: 0 0 16px rgba(245, 158, 11, 0.5);
+    animation: sbPulse 1.3s infinite;
 }
 </style>
 
-<div class="admin-shell">
+<div class="admin-shell sb-shell">
 
 <?php
 if ($isOrganizer) {
@@ -841,99 +1110,214 @@ if ($isOrganizer) {
 
     <div id="gully-root" data-initial='<?= h(json_encode($parsedState)) ?>'>
 
-        <!-- Active Batsmen & Bowler Bar -->
-        <div class="cp-card p-3 mb-3 border border-secondary">
-            <div class="row g-2 align-items-end">
-                <div class="col-md-4">
-                    <label class="form-label small fw-semibold mb-1">
-                        Striker (<?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?>)
-                    </label>
+        <!-- Active Batsmen & Bowler Broadcast Cards -->
+        <div class="row g-2 align-items-stretch mb-3">
+            <div class="col-lg-4">
+                <div class="sb-player-card is-striker">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50" style="font-size:0.68rem;">
+                            <i class="fas fa-star me-1"></i> ON STRIKE
+                        </span>
+                        <span class="small cp-muted"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?></span>
+                    </div>
                     <select id="liveStriker" class="form-select form-select-sm">
                         <option value="">-- Select Striker --</option>
                         <?php foreach ($battingPlayers as $p): ?>
                             <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <div class="sb-player-stat-line" id="strikerStatLine">
+                        <span>Runs: 0 (0)</span>
+                        <span>SR: 0.0</span>
+                    </div>
                 </div>
-                <div class="col-md-1 text-center">
-                    <button type="button" id="swapStrikeBtn" class="btn btn-sm btn-outline-info w-100" title="Swap Striker and Non-Striker">
-                        <i class="fas fa-right-left"></i>
-                    </button>
-                </div>
-                <div class="col-md-3">
-                    <label class="form-label small fw-semibold mb-1">
-                        Non-Striker (<?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?>)
-                    </label>
+            </div>
+
+            <div class="col-lg-1 d-flex align-items-center justify-content-center py-1">
+                <button type="button" id="swapStrikeBtn" class="sb-swap-btn" title="Swap Striker and Non-Striker">
+                    <i class="fas fa-right-left"></i>
+                </button>
+            </div>
+
+            <div class="col-lg-3">
+                <div class="sb-player-card">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-secondary bg-opacity-25 text-light border border-secondary" style="font-size:0.68rem;">
+                            NON-STRIKER
+                        </span>
+                        <span class="small cp-muted"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?></span>
+                    </div>
                     <select id="liveNonStriker" class="form-select form-select-sm">
                         <option value="">-- Select Non-Striker --</option>
                         <?php foreach ($battingPlayers as $p): ?>
                             <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <div class="sb-player-stat-line" id="nonStrikerStatLine">
+                        <span>Runs: 0 (0)</span>
+                        <span>SR: 0.0</span>
+                    </div>
                 </div>
-                <div class="col-md-4">
-                    <label class="form-label small fw-semibold mb-1">
-                        Bowler (<?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling') ?>)
-                    </label>
+            </div>
+
+            <div class="col-lg-4">
+                <div class="sb-player-card is-bowler">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <span class="badge bg-info bg-opacity-25 text-info border border-info border-opacity-50" style="font-size:0.68rem;">
+                            <i class="fas fa-bolt me-1"></i> BOWLING
+                        </span>
+                        <span class="small cp-muted"><?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling') ?></span>
+                    </div>
                     <select id="liveBowler" class="form-select form-select-sm">
                         <option value="">-- Select Bowler --</option>
                         <?php foreach ($bowlingPlayers as $p): ?>
                             <option value="<?= (int)$p['id'] ?>" data-name="<?= h($p['full_name']) ?>"><?= h($p['full_name']) ?></option>
                         <?php endforeach; ?>
                     </select>
+                    <div class="sb-player-stat-line" id="bowlerStatLine">
+                        <span>0.0 Ov &bull; 0-0</span>
+                        <span>Econ: 0.00</span>
+                    </div>
                 </div>
             </div>
-            <div id="liveRulesHint" class="small cp-muted mt-2 d-none"></div>
-            <div id="livePlayerGateAlert" class="alert alert-warning mt-2 mb-0 py-2 small d-none"></div>
         </div>
 
-        <!-- 3D Stadium & Score Live Preview -->
-        <div class="mb-4 rounded-3 overflow-hidden border border-secondary position-relative" style="height: 320px; background: #060b10;">
+        <div id="liveRulesHint" class="small cp-muted mb-2 d-none"></div>
+        <div id="livePlayerGateAlert" class="alert alert-warning mb-3 py-2 small d-none"></div>
+
+        <!-- 3D Stadium Preview -->
+        <div class="mb-3 rounded-4 overflow-hidden border border-secondary position-relative" style="height: 300px; background: #060b10;">
             <div id="gullyField3d" style="width: 100%; height: 100%;"></div>
             <span class="badge bg-dark bg-opacity-75 border border-success text-success position-absolute top-0 start-0 m-2" style="z-index: 6;">
                 <i class="fas fa-vr-cardboard me-1"></i> 3D Ground Preview
             </span>
         </div>
 
-        <div class="text-center">
-            <h1 class="gully-big">0/0 (0.0 Ov)</h1>
-            <div class="gully-crr mb-3">CRR 0.00</div>
-
-            <div class="d-flex flex-wrap gap-2 justify-content-center" id="scoringControls">
-                <button class="btn btn-success score-action-btn" data-run="0">0</button>
-                <button class="btn btn-success score-action-btn" data-run="1">1</button>
-                <button class="btn btn-success score-action-btn" data-run="2">2</button>
-                <button class="btn btn-success score-action-btn" data-run="3">3</button>
-                <button class="btn btn-success score-action-btn" data-run="4">4</button>
-                <button class="btn btn-success score-action-btn" data-run="6">6</button>
-                <button class="btn btn-warning score-action-btn" data-extra="wd">Wide</button>
-                <button class="btn btn-warning score-action-btn" data-extra="nb">No Ball</button>
-                <button class="btn btn-danger score-action-btn" data-wicket="1">Wicket</button>
-                <button class="btn btn-dark" data-undo="1">Undo</button>
+        <!-- Broadcast Scorebug -->
+        <div class="sb-scorebug mb-3">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                <div class="d-flex align-items-center gap-2">
+                    <span class="badge rounded-pill px-2 py-1" style="background: rgba(21,209,122,0.16); border: 1px solid rgba(21,209,122,0.45); color: #4ade80;">
+                        <span class="sb-live-dot me-1"></span> LIVE INNINGS
+                    </span>
+                    <span class="fw-bold text-white fs-5"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting XI') ?></span>
+                    <span class="small cp-muted">vs <?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling XI') ?></span>
+                </div>
+                <span id="freeHitBanner" class="sb-freehit-pill d-none">
+                    <i class="fas fa-fire"></i> FREE HIT
+                </span>
             </div>
 
-            <div id="noBallOptionsBox" class="cp-card p-3 mt-3 mx-auto border border-warning d-none" style="max-width: 640px; background: rgba(250, 204, 21, 0.08);">
+            <div class="row g-3 align-items-center">
+                <div class="col-md-5 text-center text-md-start">
+                    <div class="d-flex flex-wrap align-items-baseline justify-content-center justify-content-md-start gap-3">
+                        <div class="sb-score-digits gully-big">0/0</div>
+                        <div class="sb-overs-pill">
+                            <i class="far fa-clock text-success"></i>
+                            <span id="oversValue">0.0</span>
+                            <span class="cp-muted fw-normal">/ <?= (int)($currentMatch['overs_limit'] ?? 20) ?> Ov</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-md-7">
+                    <div class="row g-2">
+                        <div class="col-4">
+                            <div class="sb-stat-box">
+                                <div class="sb-stat-label">Current RR</div>
+                                <div class="sb-stat-val gully-crr">0.00</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="sb-stat-box">
+                                <div class="sb-stat-label">Projected</div>
+                                <div class="sb-stat-val cyan" id="projectedScoreVal">0</div>
+                            </div>
+                        </div>
+                        <div class="col-4">
+                            <div class="sb-stat-box">
+                                <div class="sb-stat-label">Wickets Left</div>
+                                <div class="sb-stat-val amber" id="wicketsLeftVal"><?= (int)($currentMatch['wickets_limit'] ?? 10) ?></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mt-3 pt-3 border-top border-secondary border-opacity-50 d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <span class="small text-uppercase fw-bold cp-muted" style="letter-spacing: 0.7px;">Recent Balls</span>
+                <div class="sb-ball-strip" id="recentBallStrip">
+                    <span class="small cp-muted">No balls bowled yet</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tactile Broadcast Scoring Keypad -->
+        <div class="sb-keypad-card">
+            <div id="scoringControls">
+                <div class="sb-runs-grid mb-3">
+                    <button type="button" class="sb-key sb-key-dot score-action-btn" data-run="0">
+                        <span>0</span><small>Dot</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-run score-action-btn" data-run="1">
+                        <span>1</span><small>Single</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-run score-action-btn" data-run="2">
+                        <span>2</span><small>Double</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-run score-action-btn" data-run="3">
+                        <span>3</span><small>Triple</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-four score-action-btn" data-run="4">
+                        <span>4</span><small>Four</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-six score-action-btn" data-run="6">
+                        <span>6</span><small>Six</small>
+                    </button>
+                </div>
+
+                <div class="sb-actions-row">
+                    <button type="button" class="sb-key sb-key-extra score-action-btn" data-extra="wd">
+                        <span>Wide</span><small>+1 Run</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-extra score-action-btn" data-extra="nb">
+                        <span>No Ball</span><small>+0..6 Runs</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-wicket score-action-btn" data-wicket="1">
+                        <span>Wicket</span><small>Out</small>
+                    </button>
+                    <button type="button" class="sb-key sb-key-undo" data-undo="1">
+                        <span>Undo</span><small>Last Ball</small>
+                    </button>
+                </div>
+            </div>
+
+            <div id="noBallOptionsBox" class="sb-nb-drawer mt-3 d-none">
                 <div class="d-flex justify-content-between align-items-center mb-2">
                     <span class="fw-bold text-warning small">
-                        <i class="fas fa-triangle-exclamation me-1"></i> No Ball &mdash; Select Runs Scored
+                        <i class="fas fa-triangle-exclamation me-1"></i> No Ball &mdash; Select Runs Scored Off This Ball
                     </span>
-                    <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" id="cancelNoBallBtn">Cancel</button>
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="cancelNoBallBtn">Cancel</button>
                 </div>
                 <div class="d-flex flex-wrap gap-2 justify-content-center">
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="0">NB + 0 (1)</button>
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="1">NB + 1 (2)</button>
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="2">NB + 2 (3)</button>
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="3">NB + 3 (4)</button>
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="4">NB + 4 (5)</button>
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="5">NB + 5 (6)</button>
-                    <button type="button" class="btn btn-warning btn-sm fw-bold score-action-btn" data-nb-run="6">NB + 6 (7)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="0">NB + 0 (1)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="1">NB + 1 (2)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="2">NB + 2 (3)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="3">NB + 3 (4)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="4">NB + 4 (5)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="5">NB + 5 (6)</button>
+                    <button type="button" class="btn btn-warning btn-sm fw-bold px-3 score-action-btn" data-nb-run="6">NB + 6 (7)</button>
                 </div>
             </div>
 
-            <hr>
-
-            <button id="gully-save" class="btn btn-outline-success">Save Scoreboard</button>
-            <div id="saveStatusText" class="small cp-muted mt-2"></div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top border-secondary border-opacity-50">
+                <div id="saveStatusText" class="small cp-muted">
+                    <i class="fas fa-cloud-arrow-up me-1 text-success"></i> Live auto-save enabled
+                </div>
+                <button id="gully-save" class="btn btn-cp px-4">
+                    <i class="fas fa-floppy-disk me-1"></i> Save Scoreboard
+                </button>
+            </div>
         </div>
 
         <form id="gully-save-form" method="post" class="d-none">
@@ -952,6 +1336,7 @@ if ($isOrganizer) {
     const root = document.getElementById("gully-root");
     const battingTeamName = <?= json_encode($teamNamesMap[$battingTeamId] ?? 'Batting XI') ?>;
     const wicketsLimit = <?= (int)($currentMatch['wickets_limit'] ?? 10) ?>;
+    const oversLimit = <?= (int)($currentMatch['overs_limit'] ?? 20) ?>;
     const bowlingPlayerCount = <?= count($bowlingPlayers) ?>;
     const playerNameMap = <?= json_encode(
         array_column(array_merge($battingPlayers, $bowlingPlayers), 'full_name', 'id')
@@ -974,10 +1359,14 @@ if ($isOrganizer) {
     state.non_striker_id = Number(state.non_striker_id) || 0;
     state.bowler_id = Number(state.bowler_id) || 0;
     state.last_over_bowler_id = Number(state.last_over_bowler_id) || 0;
+    state.is_free_hit = Boolean(state.is_free_hit);
     if (!Array.isArray(state.out_player_ids)) {
         state.out_player_ids = [];
     } else {
         state.out_player_ids = state.out_player_ids.map(Number).filter(id => id > 0);
+    }
+    if (!Array.isArray(state.recent_balls)) {
+        state.recent_balls = [];
     }
     if (!state.player_stats || typeof state.player_stats !== 'object' || Array.isArray(state.player_stats)) {
         state.player_stats = {};
@@ -992,6 +1381,14 @@ if ($isOrganizer) {
     const saveStatusText = document.getElementById('saveStatusText');
     const noBallOptionsBox = document.getElementById('noBallOptionsBox');
     const cancelNoBallBtn = document.getElementById('cancelNoBallBtn');
+    const strikerStatLine = document.getElementById('strikerStatLine');
+    const nonStrikerStatLine = document.getElementById('nonStrikerStatLine');
+    const bowlerStatLine = document.getElementById('bowlerStatLine');
+    const oversValueEl = document.getElementById('oversValue');
+    const projectedScoreEl = document.getElementById('projectedScoreVal');
+    const wicketsLeftEl = document.getElementById('wicketsLeftVal');
+    const recentBallStrip = document.getElementById('recentBallStrip');
+    const freeHitBanner = document.getElementById('freeHitBanner');
 
     let history = [];
     let gullyField3d = null;
@@ -1165,7 +1562,13 @@ if ($isOrganizer) {
                 overs: formatOvers(bStats.bowled_balls || 0),
                 wickets: bStats.wickets || 0
             },
-            last_six_balls: [],
+            last_six_balls: (state.recent_balls || []).slice(-6).map(b => ({
+                display: b.label,
+                runs: parseInt(b.label, 10) || 0,
+                is_wicket: b.type === 'wicket',
+                strike: playerNameMap[state.striker_id] || '',
+                bowler: playerNameMap[state.bowler_id] || ''
+            })),
             last_ball_details: ballEvent
         };
         gullyField3d.updateState(data);
@@ -1195,10 +1598,56 @@ if ($isOrganizer) {
             .catch(() => {});
     }
 
+    function pushRecentBall(label, cssType) {
+        state.recent_balls.push({ label, type: cssType });
+        if (state.recent_balls.length > 12) {
+            state.recent_balls = state.recent_balls.slice(-12);
+        }
+    }
+
+    function updatePlayerStatLines() {
+        const sStat = state.striker_id > 0 ? getPlayerStats(state.striker_id) : { runs: 0, balls: 0 };
+        const nsStat = state.non_striker_id > 0 ? getPlayerStats(state.non_striker_id) : { runs: 0, balls: 0 };
+        const bStat = state.bowler_id > 0 ? getPlayerStats(state.bowler_id) : { bowled_balls: 0, runs_conceded: 0, wickets: 0 };
+
+        const sSr = sStat.balls > 0 ? ((sStat.runs / sStat.balls) * 100).toFixed(1) : '0.0';
+        const nsSr = nsStat.balls > 0 ? ((nsStat.runs / nsStat.balls) * 100).toFixed(1) : '0.0';
+        const bOvers = formatOvers(bStat.bowled_balls || 0);
+        const bEcon = (bStat.bowled_balls || 0) > 0 ? ((bStat.runs_conceded / (bStat.bowled_balls / 6))).toFixed(2) : '0.00';
+
+        strikerStatLine.innerHTML = `<span><strong>${sStat.runs || 0}</strong> (${sStat.balls || 0}b)</span><span>SR: ${sSr}</span>`;
+        nonStrikerStatLine.innerHTML = `<span><strong>${nsStat.runs || 0}</strong> (${nsStat.balls || 0}b)</span><span>SR: ${nsSr}</span>`;
+        bowlerStatLine.innerHTML = `<span>${bOvers} Ov &bull; <strong>${bStat.wickets || 0}-${bStat.runs_conceded || 0}</strong></span><span>Econ: ${bEcon}</span>`;
+    }
+
+    function renderRecentBalls() {
+        recentBallStrip.innerHTML = '';
+        if (!state.recent_balls || state.recent_balls.length === 0) {
+            recentBallStrip.innerHTML = '<span class="small cp-muted">No balls bowled yet</span>';
+            return;
+        }
+        state.recent_balls.forEach(item => {
+            const chip = document.createElement('span');
+            chip.className = 'sb-ball-chip ' + (item.type || 'dot');
+            chip.textContent = item.label;
+            recentBallStrip.appendChild(chip);
+        });
+    }
+
     function render(notice = '') {
-        document.querySelector(".gully-big").innerHTML =
-            state.runs + "/" + state.wickets + " (" + overs() + " Ov)";
-        document.querySelector(".gully-crr").innerHTML = "CRR " + rr();
+        const currentRr = parseFloat(rr()) || 0;
+        const projected = state.balls > 0 ? Math.round(currentRr * oversLimit) : 0;
+        const wicketsLeft = Math.max(0, wicketsLimit - state.wickets);
+
+        document.querySelector(".gully-big").textContent = state.runs + "/" + state.wickets;
+        oversValueEl.textContent = overs();
+        document.querySelector(".gully-crr").textContent = rr();
+        projectedScoreEl.textContent = String(projected);
+        wicketsLeftEl.textContent = String(wicketsLeft);
+        freeHitBanner.classList.toggle('d-none', !state.is_free_hit);
+
+        updatePlayerStatLines();
+        renderRecentBalls();
         syncPlayerDropdowns(notice);
     }
 
@@ -1251,6 +1700,10 @@ if ($isOrganizer) {
 
         state.runs += x;
         state.balls += 1;
+        state.is_free_hit = false;
+
+        const chipType = x === 6 ? 'six' : (x === 4 ? 'four' : (x === 0 ? 'dot' : 'run'));
+        pushRecentBall(String(x), chipType);
 
         if (x % 2 === 1) {
             swapStrike();
@@ -1286,6 +1739,7 @@ if ($isOrganizer) {
         const bowlerStats = getPlayerStats(state.bowler_id);
         bowlerStats.runs_conceded += 1;
         state.runs += 1;
+        pushRecentBall('Wd', 'extra');
         render();
         syncGully3D({ id: Date.now(), runs: 0, extra_type: 'wide', is_wicket: false, wicket_type: 'none' });
         autoSaveState();
@@ -1308,6 +1762,8 @@ if ($isOrganizer) {
         strikerStats.balls += 1;
         bowlerStats.runs_conceded += totalBallRuns;
         state.runs += totalBallRuns;
+        state.is_free_hit = true;
+        pushRecentBall(extraBatRuns > 0 ? `Nb+${extraBatRuns}` : 'Nb', 'extra');
 
         if (extraBatRuns % 2 === 1) {
             swapStrike();
@@ -1339,6 +1795,8 @@ if ($isOrganizer) {
 
         state.wickets += 1;
         state.balls += 1;
+        state.is_free_hit = false;
+        pushRecentBall('W', 'wicket');
 
         const overCompleted = state.balls > 0 && state.balls % 6 === 0;
         if (overCompleted) {
