@@ -47,14 +47,15 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
         </button>
         <div class="collapse navbar-collapse" id="cpNav">
           <ul class="navbar-nav me-auto mb-2 mb-lg-0">
-            <li class="nav-item"><a class="nav-link" href="leaderboard.php">Leaderboard</a></li>
-            <li class="nav-item"><a class="nav-link" href="matches.php">Matches</a></li>
-            <li class="nav-item"><a class="nav-link" href="mom.php">Man of the Match</a></li>
+            <li class="nav-item"><a class="nav-link text-info fw-semibold" href="<?= h(url_for('match_scoreboard.php')) ?>"><i class="fas fa-vr-cardboard me-1"></i>3D Scoreboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('leaderboard.php')) ?>">Leaderboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('matches.php')) ?>">Matches</a></li>
+            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('mom.php')) ?>">Man of the Match</a></li>
             <?php if ($isAdmin): ?>
-              <li class="nav-item"><a class="nav-link" href="admin.php">Admin</a></li>
+              <li class="nav-item"><a class="nav-link" href="<?= h(url_for('admin.php')) ?>">Admin</a></li>
             <?php endif; ?>
             <?php if ($isOrganizer): ?>
-              <li class="nav-item"><a class="nav-link" href="organizer_dashboard.php">Organizer</a></li>
+              <li class="nav-item"><a class="nav-link" href="<?= h(url_for('organizer_dashboard.php')) ?>">Organizer</a></li>
             <?php endif; ?>
           </ul>
           <ul class="navbar-nav ms-auto">

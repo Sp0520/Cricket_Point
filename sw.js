@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cricket-points-cache-v1';
+const CACHE_NAME = 'cricket-points-cache-v2';
 const ASSETS = [
   'index.php',
   'style.css',

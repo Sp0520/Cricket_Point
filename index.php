@@ -36,10 +36,11 @@ require_once __DIR__ . '/header.php';
         Admin enters match performance. The system calculates points instantly, updates the leaderboard, and selects Man of the Match by highest points.
       </p>
       <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-cp px-4" href="match_scoreboard.php"><i class="fas fa-vr-cardboard me-1"></i> 3D Live Scoreboard</a>
         <?php if ($isPlayer): ?>
-          <a class="btn btn-cp px-4" href="player_dashboard.php">Player Dashboard</a>
+          <a class="btn btn-outline-light px-4" href="player_dashboard.php">Player Dashboard</a>
         <?php endif; ?>
-        <a class="btn <?= $isPlayer ? 'btn-outline-light' : 'btn-cp' ?> px-4" href="leaderboard.php">View Leaderboard</a>
+        <a class="btn btn-outline-light px-4" href="leaderboard.php">View Leaderboard</a>
         <a class="btn btn-outline-light px-4" href="matches.php">Match List</a>
         <a class="btn btn-outline-success px-4" href="register.php">Player Registration</a>
         <?php if (!$u): ?>
@@ -109,7 +110,12 @@ require_once __DIR__ . '/header.php';
         </div>
       </div>
       <?php if (!$liveMatches): ?>
-        <div class="cp-muted py-4 text-center">No live matches right now.</div>
+        <div class="cp-muted py-4 text-center">
+          <div class="mb-2">No live matches right now.</div>
+          <a class="btn btn-sm btn-cp px-3" href="match_scoreboard.php?demo=1">
+            <i class="fas fa-vr-cardboard me-1"></i> Launch 3D Stadium Showcase
+          </a>
+        </div>
       <?php else: ?>
         <div class="table-responsive">
           <table class="table table-hover align-middle mb-0">

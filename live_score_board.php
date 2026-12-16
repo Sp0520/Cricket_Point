@@ -239,9 +239,14 @@ if ($isOrganizer) {
 
 <div class="cp-card p-4">
 
-<h2 class="fw-bold mb-3">
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+<h2 class="fw-bold mb-0">
 Live Score Board
 </h2>
+<a class="btn btn-sm btn-cp px-3" href="match_scoreboard.php<?= $matchId > 0 ? '?match_id=' . (int)$matchId : '?demo=1' ?>">
+<i class="fas fa-vr-cardboard me-1"></i> Open Full 3D Broadcast
+</a>
+</div>
 
 <form method="get" class="mb-4">
 
@@ -290,6 +295,14 @@ VS
 
 <div id="gully-root"
 data-initial='<?= h($gullyJson) ?>'>
+
+<!-- 3D Stadium & Score Live Preview -->
+<div class="mb-4 rounded-3 overflow-hidden border border-secondary position-relative" style="height: 320px; background: #060b10;">
+    <div id="gullyField3d" style="width: 100%; height: 100%;"></div>
+    <span class="badge bg-dark bg-opacity-75 border border-success text-success position-absolute top-0 start-0 m-2" style="z-index: 6;">
+        <i class="fas fa-vr-cardboard me-1"></i> 3D Ground Preview
+    </span>
+</div>
 
 <div class="text-center">
 
@@ -361,6 +374,11 @@ id="gully-json-field">
 </div>
 
 
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+<script src="<?= h(url_for('js/cricket_field.js')) ?>?v=<?= @filemtime(__DIR__ . '/js/cricket_field.js') ?: '2' ?>"></script>
+
 <script>
 
 const root = document.getElementById("gully-root");
@@ -402,6 +420,38 @@ function rr(){
     return (state.runs/(state.balls/6)).toFixed(2);
 }
 
+let gullyField3d = null;
+try {
+    gullyField3d = new CricketField3D('gullyField3d', { isInteractive: true, isMini: true });
+} catch(e) {
+    console.error('3D init error:', e);
+}
+
+function syncGully3D(ballEvent = null) {
+    if (!gullyField3d) return;
+    const data = {
+        match_name: <?= json_encode($currentMatch['match_name'] ?? 'Live Score Board') ?>,
+        status: <?= json_encode($currentMatch['status'] ?? 'live') ?>,
+        innings: 1,
+        batting_team: { name: <?= json_encode($currentMatch['team_a_name'] ?? 'Batting XI') ?> },
+        score: {
+            total_runs: state.runs,
+            wickets: state.wickets,
+            overs: overs(),
+            run_rate: parseFloat(rr()) || 0
+        },
+        next_striker: { name: 'Striker', runs: state.runs, balls: state.balls },
+        non_striker: { name: 'Non-Striker', runs: 0, balls: 0 },
+        bowler: { name: 'Bowler', overs: overs(), wickets: state.wickets },
+        last_six_balls: [],
+        last_ball_details: ballEvent
+    };
+    gullyField3d.updateState(data);
+    if (ballEvent && !gullyField3d.isAnimating) {
+        gullyField3d.triggerLiveBallSequence(ballEvent);
+    }
+}
+
 function render(){
 
     document.querySelector(".gully-big").innerHTML =
@@ -434,6 +484,7 @@ function addRun(x){
     state.balls++;
 
     render();
+    syncGully3D({ id: Date.now(), runs: x, extra_type: 'none', is_wicket: false, wicket_type: 'none' });
 }
 
 function wide(){
@@ -443,6 +494,7 @@ function wide(){
     state.runs++;
 
     render();
+    syncGully3D({ id: Date.now(), runs: 0, extra_type: 'wide', is_wicket: false, wicket_type: 'none' });
 }
 
 function nb(){
@@ -452,6 +504,7 @@ function nb(){
     state.runs++;
 
     render();
+    syncGully3D({ id: Date.now(), runs: 0, extra_type: 'no_ball', is_wicket: false, wicket_type: 'none' });
 }
 
 function wicket(){
@@ -462,6 +515,7 @@ function wicket(){
     state.balls++;
 
     render();
+    syncGully3D({ id: Date.now(), runs: 0, extra_type: 'none', is_wicket: true, wicket_type: 'bowled' });
 }
 
 
@@ -498,6 +552,7 @@ document.getElementById("gully-save").onclick = function(){
 };
 
 render();
+syncGully3D();
 
 </script>
 

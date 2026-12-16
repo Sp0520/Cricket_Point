@@ -18,7 +18,12 @@ $matches = fetch_matches();
 <div class="row g-3">
   <?php if (!$matches): ?>
     <div class="col-12">
-      <div class="cp-card p-4 text-center cp-muted">No matches yet.</div>
+      <div class="cp-card p-4 text-center cp-muted">
+        <div class="mb-3">No matches yet.</div>
+        <a class="btn btn-sm btn-cp px-3" href="match_scoreboard.php?demo=1">
+          <i class="fas fa-vr-cardboard me-1"></i> Preview 3D Stadium Showcase
+        </a>
+      </div>
     </div>
   <?php endif; ?>
   <?php foreach ($matches as $m): ?>
