@@ -28,32 +28,55 @@ function get_match_details(int $match_id): ?array
     $st = db()->prepare("
         SELECT m.*, 
                bt.team_name as batting_team_name,
-               bwt.team_name as bowling_team_name,
-               striker.full_name as striker_name,
-               non_striker.full_name as non_striker_name,
-               bowler.full_name as bowler_name
+               bwt.team_name as bowling_team_name
         FROM matches m
         LEFT JOIN teams bt ON bt.id = m.batting_team_id
         LEFT JOIN teams bwt ON bwt.id = m.bowling_team_id
-        LEFT JOIN players striker ON striker.id = (
-            SELECT striker_id FROM ball_by_ball 
-            WHERE match_id = m.id 
-            ORDER BY over_number DESC, ball_number DESC LIMIT 1
-        )
-        LEFT JOIN players non_striker ON non_striker.id = (
-            SELECT non_striker_id FROM ball_by_ball 
-            WHERE match_id = m.id 
-            ORDER BY over_number DESC, ball_number DESC LIMIT 1
-        )
-        LEFT JOIN players bowler ON bowler.id = (
-            SELECT bowler_id FROM ball_by_ball 
-            WHERE match_id = m.id 
-            ORDER BY id DESC LIMIT 1
-        )
         WHERE m.id = :match_id
     ");
     $st->execute([':match_id' => $match_id]);
-    return $st->fetch() ?: null;
+    $match = $st->fetch();
+    if (!$match) {
+        return null;
+    }
+
+    $match['striker_name'] = null;
+    $match['non_striker_name'] = null;
+    $match['bowler_name'] = null;
+
+    // Separate queries avoid subqueries inside JOIN ON clauses (unsupported in TiDB).
+    $batSt = db()->prepare("
+        SELECT striker.full_name as striker_name,
+               non_striker.full_name as non_striker_name
+        FROM ball_by_ball b
+        LEFT JOIN players striker ON striker.id = b.striker_id
+        LEFT JOIN players non_striker ON non_striker.id = b.non_striker_id
+        WHERE b.match_id = :match_id
+        ORDER BY b.over_number DESC, b.ball_number DESC
+        LIMIT 1
+    ");
+    $batSt->execute([':match_id' => $match_id]);
+    $latestBatsmen = $batSt->fetch();
+    if ($latestBatsmen) {
+        $match['striker_name'] = $latestBatsmen['striker_name'];
+        $match['non_striker_name'] = $latestBatsmen['non_striker_name'];
+    }
+
+    $bowlSt = db()->prepare("
+        SELECT bowler.full_name as bowler_name
+        FROM ball_by_ball b
+        LEFT JOIN players bowler ON bowler.id = b.bowler_id
+        WHERE b.match_id = :match_id
+        ORDER BY b.id DESC
+        LIMIT 1
+    ");
+    $bowlSt->execute([':match_id' => $match_id]);
+    $latestBowler = $bowlSt->fetch();
+    if ($latestBowler) {
+        $match['bowler_name'] = $latestBowler['bowler_name'];
+    }
+
+    return $match;
 }
 
 function get_match_score(int $match_id, int $innings = 1): array
