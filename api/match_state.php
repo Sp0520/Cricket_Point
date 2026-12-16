@@ -94,10 +94,37 @@ try {
         $gRuns = (int)($gullyState['runs'] ?? 0);
         $gWickets = (int)($gullyState['wickets'] ?? 0);
         $gBalls = (int)($gullyState['balls'] ?? 0);
+        $gInnings = (int)($gullyState['innings'] ?? $innings);
+        $gTarget = (isset($gullyState['target']) && $gullyState['target'] !== null) ? (int)$gullyState['target'] : null;
         $gOversInt = intdiv($gBalls, 6);
         $gBallsRem = $gBalls % 6;
         $gOversDisp = "{$gOversInt}.{$gBallsRem}";
         $gRunRate = $gBalls > 0 ? round($gRuns / ($gBalls / 6), 2) : 0;
+
+        $gOversLimit = max(1, (int)($match['overs_limit'] ?? $match['total_overs'] ?? 20));
+        $gRunsNeeded = $gTarget !== null ? ($gTarget - $gRuns) : null;
+        $gRrr = 0.00;
+        if ($gInnings === 2 && $gTarget !== null) {
+            $gBallsRemaining = max(0, ($gOversLimit * 6) - $gBalls);
+            if ($gBallsRemaining > 0) {
+                $gRrr = round(($gRunsNeeded / $gBallsRemaining) * 6, 2);
+            } else {
+                $gRrr = $gRunsNeeded > 0 ? 99.99 : 0.00;
+            }
+        }
+
+        $gRecentBalls = is_array($gullyState['recent_balls'] ?? null) ? array_slice($gullyState['recent_balls'], -6) : [];
+        $gLastSix = array_map(static function ($item) use ($playerNames, $gStrikerId, $gBowlerId): array {
+            $label = (string)($item['label'] ?? '0');
+            $type = (string)($item['type'] ?? 'dot');
+            return [
+                'display' => $label,
+                'runs' => (int)$label,
+                'is_wicket' => ($type === 'wicket'),
+                'strike' => $playerNames[$gStrikerId] ?? '',
+                'bowler' => $playerNames[$gBowlerId] ?? '',
+            ];
+        }, $gRecentBalls);
 
         $pStats = is_array($gullyState['player_stats'] ?? null) ? $gullyState['player_stats'] : [];
         $sStat = $pStats[(string)$gStrikerId] ?? [];
@@ -111,7 +138,7 @@ try {
             'match_id' => $match_id,
             'match_name' => $match['match_name'],
             'status' => $match['status'] ?? 'live',
-            'innings' => $innings,
+            'innings' => $gInnings,
             'field_setup' => $match['field_setup'] ?? 'normal',
             'last_ball_details' => null,
             'graph_worm' => [],
@@ -129,13 +156,13 @@ try {
                 'wickets' => $gWickets,
                 'overs' => $gOversDisp,
                 'run_rate' => $gRunRate,
-                'target' => null,
-                'runs_needed' => null,
-                'required_run_rate' => 0
+                'target' => $gTarget,
+                'runs_needed' => $gRunsNeeded,
+                'required_run_rate' => $gRrr
             ],
-            'batting_lineup' => get_batting_lineup($gBatTeamId, $match_id, $innings),
-            'bowling_lineup' => get_bowling_lineup($gBowlTeamId, $match_id, $innings),
-            'last_six_balls' => [],
+            'batting_lineup' => get_batting_lineup($gBatTeamId, $match_id, $gInnings),
+            'bowling_lineup' => get_bowling_lineup($gBowlTeamId, $match_id, $gInnings),
+            'last_six_balls' => $gLastSix,
             'next_striker' => [
                 'id' => $gStrikerId,
                 'name' => $playerNames[$gStrikerId] ?? 'Striker',

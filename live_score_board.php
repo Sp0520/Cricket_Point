@@ -246,6 +246,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             } else {
                 $newState = [
                     'started' => true,
+                    'innings' => 1,
                     'toss_winner_id' => $tossWinnerId,
                     'toss_decision' => $tossDecision,
                     'batting_team_id' => $battingTeamId,
@@ -257,7 +258,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'runs' => 0,
                     'wickets' => 0,
                     'balls' => 0,
+                    'target' => null,
+                    'innings1_summary' => null,
                     'out_player_ids' => [],
+                    'recent_balls' => [],
+                    'is_free_hit' => false,
                     'player_stats' => new stdClass(),
                 ];
 
@@ -277,6 +282,120 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ]);
 
                 header("Location: live_score_board.php?match_id={$formMatchId}&started=1");
+                exit;
+            }
+        }
+    } elseif ($action === 'prepare_second_innings') {
+        $postedState = parse_gully_state((string)($_POST['gully_json'] ?? ''));
+        $baseState = $postedState ?: parse_gully_state($targetMatch['gully_state'] ?? null);
+
+        if (!$baseState || empty($baseState['started'])) {
+            $setupError = 'Cannot switch innings before the 1st innings has started.';
+        } else {
+            $oldBatId = (int)($baseState['batting_team_id'] ?? 0);
+            $oldBowlId = (int)($baseState['bowling_team_id'] ?? 0);
+            if ($oldBatId <= 0 || $oldBowlId <= 0 || $oldBatId === $oldBowlId) {
+                $setupError = 'Invalid batting/bowling teams for 2nd innings.';
+            } else {
+                $inn1Runs = (int)($baseState['runs'] ?? 0);
+                $inn1Wickets = (int)($baseState['wickets'] ?? 0);
+                $inn1Balls = (int)($baseState['balls'] ?? 0);
+
+                // Swap batting and bowling teams for 2nd innings
+                $nextState = [
+                    'started' => true,
+                    'innings' => 2,
+                    'toss_winner_id' => (int)($baseState['toss_winner_id'] ?? 0),
+                    'toss_decision' => (string)($baseState['toss_decision'] ?? 'bat'),
+                    'batting_team_id' => $oldBowlId,
+                    'bowling_team_id' => $oldBatId,
+                    'striker_id' => 0,
+                    'non_striker_id' => 0,
+                    'bowler_id' => 0,
+                    'last_over_bowler_id' => 0,
+                    'runs' => 0,
+                    'wickets' => 0,
+                    'balls' => 0,
+                    'target' => $inn1Runs + 1,
+                    'innings1_summary' => [
+                        'batting_team_id' => $oldBatId,
+                        'bowling_team_id' => $oldBowlId,
+                        'runs' => $inn1Runs,
+                        'wickets' => $inn1Wickets,
+                        'balls' => $inn1Balls,
+                    ],
+                    'out_player_ids' => [],
+                    'recent_balls' => [],
+                    'is_free_hit' => false,
+                    'player_stats' => new stdClass(),
+                ];
+
+                $st = $pdo->prepare("
+                    UPDATE matches
+                    SET batting_team_id = :bat,
+                        bowling_team_id = :bowl,
+                        status = 'innings_break',
+                        gully_state = :g
+                    WHERE id = :id
+                ");
+                $st->execute([
+                    ':bat' => $oldBowlId,
+                    ':bowl' => $oldBatId,
+                    ':g' => json_encode($nextState),
+                    ':id' => $formMatchId,
+                ]);
+
+                header("Location: live_score_board.php?match_id={$formMatchId}&innings2_setup=1");
+                exit;
+            }
+        }
+    } elseif ($action === 'start_second_innings') {
+        $baseState = parse_gully_state($targetMatch['gully_state'] ?? null);
+        if (!$baseState || (int)($baseState['innings'] ?? 1) !== 2) {
+            $setupError = 'Match is not ready for 2nd innings setup.';
+        } else {
+            $teamAId = (int)($targetMatch['team_a_id'] ?? 0);
+            $teamBId = (int)($targetMatch['team_b_id'] ?? 0);
+            $newBatId = (int)($baseState['batting_team_id'] ?? 0);
+            $newBowlId = (int)($baseState['bowling_team_id'] ?? 0);
+            $strikerId = (int)($_POST['striker_id'] ?? 0);
+            $nonStrikerId = (int)($_POST['non_striker_id'] ?? 0);
+            $bowlerId = (int)($_POST['bowler_id'] ?? 0);
+
+            $grouped = load_team_players_grouped($pdo, $teamAId, $teamBId);
+            $battingPlayers = $grouped['by_team'][$newBatId] ?? [];
+            $bowlingPlayers = $grouped['by_team'][$newBowlId] ?? [];
+
+            if ($strikerId <= 0 || $nonStrikerId <= 0 || $bowlerId <= 0) {
+                $setupError = 'Please select Striker, Non-Striker, and Bowler for the 2nd innings.';
+            } elseif ($strikerId === $nonStrikerId) {
+                $setupError = 'Striker and Non-Striker must be different players.';
+            } elseif (!player_belongs_to_list($strikerId, $battingPlayers) || !player_belongs_to_list($nonStrikerId, $battingPlayers)) {
+                $setupError = 'Selected batsmen must belong to the 2nd innings batting team.';
+            } elseif (!player_belongs_to_list($bowlerId, $bowlingPlayers)) {
+                $setupError = 'Selected bowler must belong to the 2nd innings bowling team.';
+            } else {
+                $baseState['striker_id'] = $strikerId;
+                $baseState['non_striker_id'] = $nonStrikerId;
+                $baseState['bowler_id'] = $bowlerId;
+                $baseState['last_over_bowler_id'] = 0;
+
+                $st = $pdo->prepare("
+                    UPDATE matches
+                    SET batting_team_id = :bat,
+                        bowling_team_id = :bowl,
+                        status = 'live',
+                        gully_state = :g
+                    WHERE id = :id
+                ");
+                $st->execute([
+                    ':bat' => $newBatId,
+                    ':bowl' => $newBowlId,
+                    ':g' => json_encode($baseState),
+                    ':id' => $formMatchId,
+                ]);
+
+                header("Location: live_score_board.php?match_id={$formMatchId}&innings2_started=1");
                 exit;
             }
         }
@@ -330,17 +449,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
             $setupError = $errMsg;
         } else {
+            $oversLim = max(1, (int)($targetMatch['overs_limit'] ?? 20));
+            $wicketsLim = max(1, (int)($targetMatch['wickets_limit'] ?? 10));
+            $innNum = (int)($decoded['innings'] ?? 1);
+            $targetVal = isset($decoded['target']) && $decoded['target'] !== null ? (int)$decoded['target'] : null;
+            $isMatchCompleted = ($innNum === 2) && (
+                ($targetVal !== null && (int)($decoded['runs'] ?? 0) >= $targetVal) ||
+                ((int)($decoded['wickets'] ?? 0) >= $wicketsLim) ||
+                ((int)($decoded['balls'] ?? 0) >= $oversLim * 6)
+            );
+            $newStatus = $isMatchCompleted ? 'completed' : 'live';
+
             $st = $pdo->prepare("
                 UPDATE matches
                 SET gully_state = :g,
                     batting_team_id = :bat,
-                    bowling_team_id = :bowl
+                    bowling_team_id = :bowl,
+                    status = :st
                 WHERE id = :id
             ");
             $st->execute([
                 ':g' => json_encode($decoded),
                 ':bat' => (int)$decoded['batting_team_id'],
                 ':bowl' => (int)$decoded['bowling_team_id'],
+                ':st' => $newStatus,
                 ':id' => $formMatchId,
             ]);
 
@@ -384,6 +516,13 @@ $grouped = ($currentMatch && $teamAId > 0 && $teamBId > 0)
 $playersByTeam = $grouped['by_team'];
 $parsedState = $currentMatch ? parse_gully_state($currentMatch['gully_state'] ?? null) : null;
 $isMatchReady = $currentMatch ? is_match_ready_for_scoring($parsedState, $currentMatch) : false;
+$isSecondInningsSetup = $currentMatch
+    && !$isMatchReady
+    && is_array($parsedState)
+    && !empty($parsedState['started'])
+    && (int)($parsedState['innings'] ?? 1) === 2
+    && (int)($parsedState['batting_team_id'] ?? 0) > 0
+    && (int)($parsedState['bowling_team_id'] ?? 0) > 0;
 
 $teamNamesMap = [];
 if ($currentMatch) {
@@ -395,10 +534,11 @@ if ($currentMatch) {
     }
 }
 
-$battingTeamId = $isMatchReady ? (int)$parsedState['batting_team_id'] : 0;
-$bowlingTeamId = $isMatchReady ? (int)$parsedState['bowling_team_id'] : 0;
-$tossWinnerId = $isMatchReady ? (int)$parsedState['toss_winner_id'] : 0;
-$tossDecision = $isMatchReady ? (string)$parsedState['toss_decision'] : '';
+$activeStateForTeams = ($isMatchReady || $isSecondInningsSetup) ? $parsedState : null;
+$battingTeamId = $activeStateForTeams ? (int)$activeStateForTeams['batting_team_id'] : 0;
+$bowlingTeamId = $activeStateForTeams ? (int)$activeStateForTeams['bowling_team_id'] : 0;
+$tossWinnerId = $activeStateForTeams ? (int)$activeStateForTeams['toss_winner_id'] : 0;
+$tossDecision = $activeStateForTeams ? (string)$activeStateForTeams['toss_decision'] : '';
 
 $battingPlayers = $battingTeamId > 0 ? ($playersByTeam[$battingTeamId] ?? []) : [];
 $bowlingPlayers = $bowlingTeamId > 0 ? ($playersByTeam[$bowlingTeamId] ?? []) : [];
@@ -762,10 +902,14 @@ if ($isOrganizer) {
     </div>
 </form>
 
-<?php if ($setupError !== ''): ?>
+<?php elseif ($setupError !== ''): ?>
     <div class="alert alert-danger"><?= h($setupError) ?></div>
 <?php elseif (isset($_GET['started'])): ?>
     <div class="alert alert-success">Toss & opening players saved. Match is now live!</div>
+<?php elseif (isset($_GET['innings2_setup'])): ?>
+    <div class="alert alert-info">1st Innings complete! Teams swapped &mdash; select opening players to start the 2nd Innings.</div>
+<?php elseif (isset($_GET['innings2_started'])): ?>
+    <div class="alert alert-success">2nd Innings is now live!</div>
 <?php elseif (isset($_GET['saved'])): ?>
     <div class="alert alert-success">Scoreboard saved successfully.</div>
 <?php elseif (isset($_GET['reset'])): ?>
@@ -784,6 +928,120 @@ if ($isOrganizer) {
     <div class="alert alert-danger mb-0">
         <strong>Teams Missing:</strong> This match does not have two valid teams assigned yet. Please assign Team A and Team B in <a href="admin_matches.php" class="alert-link">Admin &rarr; Matches</a> before starting live scoring.
     </div>
+
+<?php elseif ($isSecondInningsSetup): ?>
+
+    <?php
+        $inn1 = is_array($parsedState['innings1_summary'] ?? null) ? $parsedState['innings1_summary'] : [];
+        $inn1BatId = (int)($inn1['batting_team_id'] ?? $bowlingTeamId);
+        $inn1Runs = (int)($inn1['runs'] ?? 0);
+        $inn1Wkts = (int)($inn1['wickets'] ?? 0);
+        $inn1Balls = (int)($inn1['balls'] ?? 0);
+        $inn1Overs = intdiv($inn1Balls, 6) . '.' . ($inn1Balls % 6);
+        $targetScore = (int)($parsedState['target'] ?? ($inn1Runs + 1));
+    ?>
+
+    <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+            <strong><?= h($teamNamesMap[$inn1BatId] ?? '1st Batting') ?></strong>:
+            <span class="fw-bold"><?= $inn1Runs ?>/<?= $inn1Wkts ?> (<?= $inn1Overs ?> Ov)</span>
+            <span class="mx-2">&bull;</span>
+            <span class="badge bg-warning text-dark">Target: <?= $targetScore ?></span>
+            <div class="small mt-1">
+                Teams swapped for <strong>2nd Innings</strong>:
+                Now Batting: <strong><?= h($teamNamesMap[$battingTeamId] ?? 'Team') ?></strong>
+                <span class="mx-2">&bull;</span>
+                Now Bowling: <strong><?= h($teamNamesMap[$bowlingTeamId] ?? 'Team') ?></strong>
+            </div>
+        </div>
+        <form method="post" onsubmit="return confirm('Reset toss, players, and score for this match?');">
+            <input type="hidden" name="action" value="reset_setup">
+            <input type="hidden" name="match_id" value="<?= (int)$currentMatch['id'] ?>">
+            <button type="submit" class="btn btn-sm btn-outline-danger">
+                <i class="fas fa-rotate-left me-1"></i> Reset Match
+            </button>
+        </form>
+    </div>
+
+    <form method="post" id="secondInningsSetupForm">
+        <input type="hidden" name="action" value="start_second_innings">
+        <input type="hidden" name="match_id" value="<?= (int)$currentMatch['id'] ?>">
+
+        <div class="cp-card p-3 p-md-4 mb-3 border border-success">
+            <h5 class="fw-bold mb-1">
+                <span class="badge bg-success me-2">2nd Innings</span> Select Opening Batsmen &amp; Bowler
+            </h5>
+            <p class="small cp-muted mb-3">
+                <?= h($teamNamesMap[$battingTeamId] ?? 'Batting Team') ?> needs <strong><?= $targetScore ?></strong> runs to win. Choose Striker, Non-Striker, and Opening Bowler to start.
+            </p>
+
+            <div class="row g-3">
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Striker (<?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?>)</label>
+                    <select name="striker_id" id="inn2Striker" class="form-select" required>
+                        <option value="">-- Select Striker --</option>
+                        <?php foreach ($battingPlayers as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>"><?= h($p['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Non-Striker (<?= h($teamNamesMap[$battingTeamId] ?? 'Batting') ?>)</label>
+                    <select name="non_striker_id" id="inn2NonStriker" class="form-select" required>
+                        <option value="">-- Select Non-Striker --</option>
+                        <?php foreach ($battingPlayers as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>"><?= h($p['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label fw-semibold">Opening Bowler (<?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling') ?>)</label>
+                    <select name="bowler_id" id="inn2Bowler" class="form-select" required>
+                        <option value="">-- Select Bowler --</option>
+                        <?php foreach ($bowlingPlayers as $p): ?>
+                            <option value="<?= (int)$p['id'] ?>"><?= h($p['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+
+            <div id="inn2ValidationMsg" class="alert alert-danger mt-3 mb-0 small d-none"></div>
+
+            <div class="mt-4">
+                <button type="submit" id="startInn2Btn" class="btn btn-cp btn-lg w-100 fw-bold" disabled>
+                    <i class="fas fa-play me-2"></i> Start 2nd Innings &amp; Load Scoreboard
+                </button>
+            </div>
+        </div>
+    </form>
+
+    <script>
+    (function() {
+        const sEl = document.getElementById('inn2Striker');
+        const nsEl = document.getElementById('inn2NonStriker');
+        const bEl = document.getElementById('inn2Bowler');
+        const msgEl = document.getElementById('inn2ValidationMsg');
+        const btnEl = document.getElementById('startInn2Btn');
+
+        function checkInn2() {
+            const s = sEl.value;
+            const ns = nsEl.value;
+            const b = bEl.value;
+            let valid = Boolean(s && ns && b);
+            if (s && ns && s === ns) {
+                msgEl.textContent = 'Striker and Non-Striker must be two different batsmen.';
+                msgEl.classList.remove('d-none');
+                valid = false;
+            } else {
+                msgEl.classList.add('d-none');
+            }
+            btnEl.disabled = !valid;
+        }
+
+        [sEl, nsEl, bEl].forEach(el => el.addEventListener('change', checkInn2));
+        checkInn2();
+    })();
+    </script>
 
 <?php elseif (!$isMatchReady): ?>
 
@@ -1121,16 +1379,20 @@ if ($isOrganizer) {
         <!-- Broadcast Scorebug -->
         <div class="sb-scorebug mb-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex flex-wrap align-items-center gap-2">
                     <span class="badge rounded-pill px-2 py-1" style="background: rgba(21,209,122,0.16); border: 1px solid rgba(21,209,122,0.45); color: #4ade80;">
-                        <span class="sb-live-dot me-1"></span> LIVE INNINGS
+                        <span class="sb-live-dot me-1"></span>
+                        <span id="inningsBadgeText"><?= ((int)($parsedState['innings'] ?? 1) === 2) ? '2ND INNINGS' : '1ST INNINGS' ?></span>
                     </span>
                     <span class="fw-bold text-white fs-5"><?= h($teamNamesMap[$battingTeamId] ?? 'Batting XI') ?></span>
                     <span class="small cp-muted">vs <?= h($teamNamesMap[$bowlingTeamId] ?? 'Bowling XI') ?></span>
                 </div>
-                <span id="freeHitBanner" class="sb-freehit-pill d-none">
-                    <i class="fas fa-fire"></i> FREE HIT
-                </span>
+                <div class="d-flex align-items-center gap-2">
+                    <span id="chaseSummaryPill" class="badge bg-warning text-dark px-3 py-2 d-none"></span>
+                    <span id="freeHitBanner" class="sb-freehit-pill d-none">
+                        <i class="fas fa-fire"></i> FREE HIT
+                    </span>
+                </div>
             </div>
 
             <div class="row g-3 align-items-center">
@@ -1252,6 +1514,30 @@ if ($isOrganizer) {
         <div id="liveRulesHint" class="small cp-muted mb-2 d-none"></div>
         <div id="livePlayerGateAlert" class="alert alert-warning mb-3 py-2 small d-none"></div>
 
+        <!-- Innings Complete / Match Result Action Banner -->
+        <div id="inningsCompleteBanner" class="cp-card p-3 mb-3 border border-warning d-none" style="background: linear-gradient(145deg, rgba(250,204,21,0.14), rgba(16,24,32,0.95));">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <span class="badge bg-warning text-dark mb-1">1ST INNINGS COMPLETE</span>
+                    <h5 class="fw-bold text-white mb-0" id="inningsCompleteTitle">Innings Finished!</h5>
+                    <div class="small cp-muted" id="inningsCompleteSub">Swap teams so the bowling team bats in the 2nd innings.</div>
+                </div>
+                <button type="button" id="startSecondInningsBtn" class="btn btn-cp px-4 fw-bold">
+                    <i class="fas fa-arrows-rotate me-1"></i> Start 2nd Innings (Swap Teams)
+                </button>
+            </div>
+        </div>
+
+        <div id="matchResultBanner" class="cp-card p-3 mb-3 border border-success d-none" style="background: linear-gradient(145deg, rgba(21,209,122,0.16), rgba(10,18,24,0.95));">
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                <div>
+                    <span class="badge bg-success mb-1">MATCH COMPLETE</span>
+                    <h4 class="fw-bold text-white mb-0" id="matchResultTitle">Match Finished</h4>
+                </div>
+                <span class="small cp-muted">Use Undo if you need to correct the final ball.</span>
+            </div>
+        </div>
+
         <!-- Tactile Broadcast Scoring Keypad -->
         <div class="sb-keypad-card">
             <div id="scoringControls">
@@ -1314,9 +1600,14 @@ if ($isOrganizer) {
                 <div id="saveStatusText" class="small cp-muted">
                     <i class="fas fa-cloud-arrow-up me-1 text-success"></i> Live auto-save enabled
                 </div>
-                <button id="gully-save" class="btn btn-cp px-4">
-                    <i class="fas fa-floppy-disk me-1"></i> Save Scoreboard
-                </button>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="button" id="endFirstInningsEarlyBtn" class="btn btn-outline-warning btn-sm <?= ((int)($parsedState['innings'] ?? 1) === 1) ? '' : 'd-none' ?>">
+                        <i class="fas fa-flag-checkered me-1"></i> End 1st Innings
+                    </button>
+                    <button id="gully-save" class="btn btn-cp px-4">
+                        <i class="fas fa-floppy-disk me-1"></i> Save Scoreboard
+                    </button>
+                </div>
             </div>
         </div>
 
@@ -1324,6 +1615,12 @@ if ($isOrganizer) {
             <input type="hidden" name="action" value="save_score">
             <input type="hidden" name="match_id" value="<?= (int)$matchId ?>">
             <input type="hidden" name="gully_json" id="gully-json-field">
+        </form>
+
+        <form id="prepareSecondInningsForm" method="post" class="d-none">
+            <input type="hidden" name="action" value="prepare_second_innings">
+            <input type="hidden" name="match_id" value="<?= (int)$matchId ?>">
+            <input type="hidden" name="gully_json" id="prepare-inn2-json">
         </form>
     </div>
 
@@ -1335,6 +1632,7 @@ if ($isOrganizer) {
     <script>
     const root = document.getElementById("gully-root");
     const battingTeamName = <?= json_encode($teamNamesMap[$battingTeamId] ?? 'Batting XI') ?>;
+    const bowlingTeamName = <?= json_encode($teamNamesMap[$bowlingTeamId] ?? 'Bowling XI') ?>;
     const wicketsLimit = <?= (int)($currentMatch['wickets_limit'] ?? 10) ?>;
     const oversLimit = <?= (int)($currentMatch['overs_limit'] ?? 20) ?>;
     const bowlingPlayerCount = <?= count($bowlingPlayers) ?>;
@@ -1352,9 +1650,11 @@ if ($isOrganizer) {
     if (!state || typeof state !== 'object') {
         state = { runs: 0, wickets: 0, balls: 0 };
     }
+    state.innings = Number(state.innings) || 1;
     state.runs = Number(state.runs) || 0;
     state.wickets = Number(state.wickets) || 0;
     state.balls = Number(state.balls) || 0;
+    state.target = (state.target !== null && state.target !== undefined) ? Number(state.target) : null;
     state.striker_id = Number(state.striker_id) || 0;
     state.non_striker_id = Number(state.non_striker_id) || 0;
     state.bowler_id = Number(state.bowler_id) || 0;
@@ -1389,6 +1689,14 @@ if ($isOrganizer) {
     const wicketsLeftEl = document.getElementById('wicketsLeftVal');
     const recentBallStrip = document.getElementById('recentBallStrip');
     const freeHitBanner = document.getElementById('freeHitBanner');
+    const chaseSummaryPill = document.getElementById('chaseSummaryPill');
+    const inningsCompleteBanner = document.getElementById('inningsCompleteBanner');
+    const inningsCompleteTitle = document.getElementById('inningsCompleteTitle');
+    const inningsCompleteSub = document.getElementById('inningsCompleteSub');
+    const matchResultBanner = document.getElementById('matchResultBanner');
+    const matchResultTitle = document.getElementById('matchResultTitle');
+    const startSecondInningsBtn = document.getElementById('startSecondInningsBtn');
+    const endFirstInningsEarlyBtn = document.getElementById('endFirstInningsEarlyBtn');
 
     let history = [];
     let gullyField3d = null;
@@ -1423,8 +1731,20 @@ if ($isOrganizer) {
         return state.wickets >= wicketsLimit;
     }
 
+    function isOversComplete() {
+        return state.balls >= oversLimit * 6;
+    }
+
+    function isTargetReached() {
+        return state.innings === 2 && state.target !== null && state.runs >= state.target;
+    }
+
+    function isInningsFinished() {
+        return isInningsAllOut() || isOversComplete() || isTargetReached();
+    }
+
     function hasValidPlayers() {
-        if (isInningsAllOut()) {
+        if (isInningsFinished()) {
             return false;
         }
         const outSet = new Set(state.out_player_ids.map(Number));
@@ -1515,8 +1835,12 @@ if ($isOrganizer) {
 
         if (!valid) {
             let msg = 'Scoring locked: ';
-            if (isInningsAllOut()) {
-                msg = 'Innings Complete! Wickets limit reached.';
+            if (isInningsFinished()) {
+                if (state.innings === 1) {
+                    msg = '1st Innings Complete! Click "Start 2nd Innings (Swap Teams)" below to continue.';
+                } else {
+                    msg = 'Match Complete!';
+                }
             } else if (state.striker_id > 0 && state.striker_id === state.non_striker_id) {
                 msg += 'Striker and Non-Striker cannot be the same batsman.';
             } else if (state.bowler_id === 0 && state.last_over_bowler_id > 0 && bowlingPlayerCount > 1) {
@@ -1543,13 +1867,14 @@ if ($isOrganizer) {
         const data = {
             match_name: <?= json_encode($currentMatch['match_name'] ?? 'Live Score Board') ?>,
             status: <?= json_encode($currentMatch['status'] ?? 'live') ?>,
-            innings: 1,
+            innings: state.innings,
             batting_team: { name: battingTeamName },
             score: {
                 total_runs: state.runs,
                 wickets: state.wickets,
                 overs: overs(),
-                run_rate: parseFloat(rr()) || 0
+                run_rate: parseFloat(rr()) || 0,
+                target: state.target
             },
             next_striker: {
                 name: playerNameMap[state.striker_id] || 'Striker',
@@ -1648,7 +1973,46 @@ if ($isOrganizer) {
         document.querySelector(".gully-crr").textContent = rr();
         projectedScoreEl.textContent = String(projected);
         wicketsLeftEl.textContent = String(wicketsLeft);
-        freeHitBanner.classList.toggle('d-none', !state.is_free_hit);
+        freeHitBanner.classList.toggle('d-none', !state.is_free_hit || isInningsFinished());
+
+        if (state.innings === 2 && state.target !== null) {
+            const runsNeeded = Math.max(0, state.target - state.runs);
+            const ballsRemaining = Math.max(0, (oversLimit * 6) - state.balls);
+            const rrr = ballsRemaining > 0 ? ((runsNeeded / ballsRemaining) * 6).toFixed(2) : (runsNeeded > 0 ? '99.99' : '0.00');
+            chaseSummaryPill.textContent = runsNeeded > 0
+                ? `Target ${state.target} • Need ${runsNeeded} off ${ballsRemaining}b (RRR ${rrr})`
+                : `Target ${state.target} Chased!`;
+            chaseSummaryPill.classList.remove('d-none');
+        } else {
+            chaseSummaryPill.classList.add('d-none');
+        }
+
+        const finished = isInningsFinished();
+        if (state.innings === 1 && finished) {
+            inningsCompleteTitle.textContent = `${battingTeamName}: ${state.runs}/${state.wickets} (${overs()} Ov)`;
+            inningsCompleteSub.textContent = `${bowlingTeamName} needs ${state.runs + 1} runs to win. Teams will swap for 2nd Innings.`;
+            inningsCompleteBanner.classList.remove('d-none');
+        } else {
+            inningsCompleteBanner.classList.add('d-none');
+        }
+
+        if (endFirstInningsEarlyBtn) {
+            endFirstInningsEarlyBtn.classList.toggle('d-none', state.innings !== 1 || finished);
+        }
+
+        if (state.innings === 2 && finished && state.target !== null) {
+            if (state.runs >= state.target) {
+                matchResultTitle.textContent = `${battingTeamName} won by ${wicketsLimit - state.wickets} wicket(s)!`;
+            } else if (state.runs === state.target - 1) {
+                matchResultTitle.textContent = `Match Tied (${state.runs}-${state.runs})!`;
+            } else {
+                const margin = (state.target - 1) - state.runs;
+                matchResultTitle.textContent = `${bowlingTeamName} won by ${margin} run(s)!`;
+            }
+            matchResultBanner.classList.remove('d-none');
+        } else {
+            matchResultBanner.classList.add('d-none');
+        }
 
         updatePlayerStatLines();
         renderRecentBalls();
@@ -1871,6 +2235,23 @@ if ($isOrganizer) {
     });
 
     cancelNoBallBtn.addEventListener('click', hideNoBallOptions);
+
+    function submitSecondInningsTransition() {
+        document.getElementById('prepare-inn2-json').value = JSON.stringify(state);
+        document.getElementById('prepareSecondInningsForm').submit();
+    }
+
+    if (startSecondInningsBtn) {
+        startSecondInningsBtn.addEventListener('click', submitSecondInningsTransition);
+    }
+
+    if (endFirstInningsEarlyBtn) {
+        endFirstInningsEarlyBtn.addEventListener('click', () => {
+            if (confirm('End 1st Innings now and swap teams for the 2nd Innings?')) {
+                submitSecondInningsTransition();
+            }
+        });
+    }
 
     root.addEventListener("click", e => {
         const btn = e.target.closest('button');
