@@ -20,11 +20,12 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <link rel="apple-touch-icon" href="uploads/logo_512.png">
 
-    <!-- Bootstrap -->
+    <!-- Bootstrap & FontAwesome -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
 
     <!-- Your Custom CSS -->
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="<?= h(url_for('style.css')) ?>">
     
     <!-- Register Service Worker -->
     <script>
