@@ -28,6 +28,37 @@ if ($match_id <= 0 && !$forceDemo && !empty($recentMatches)) {
 
 $match = ($match_id > 0 && !$forceDemo) ? get_match_details($match_id) : null;
 $isDemoMode = ($match === null);
+$isScoreboardReady = $isDemoMode;
+
+if (!$isDemoMode) {
+    $ballCount = 0;
+    try {
+        $stCnt = $pdo->prepare("SELECT COUNT(*) FROM ball_by_ball WHERE match_id = :mid AND innings = :inn");
+        $stCnt->execute([':mid' => $match_id, ':inn' => $innings]);
+        $ballCount = (int)$stCnt->fetchColumn();
+    } catch (Throwable $e) {
+        $ballCount = 0;
+    }
+
+    $gullyState = !empty($match['gully_state'])
+        ? json_decode((string)$match['gully_state'], true)
+        : null;
+
+    $hasGullyReady = is_array($gullyState)
+        && !empty($gullyState['started'])
+        && (int)($gullyState['batting_team_id'] ?? 0) > 0
+        && (int)($gullyState['bowling_team_id'] ?? 0) > 0
+        && (int)($gullyState['striker_id'] ?? 0) > 0
+        && (int)($gullyState['non_striker_id'] ?? 0) > 0
+        && (int)($gullyState['bowler_id'] ?? 0) > 0
+        && (int)$gullyState['striker_id'] !== (int)$gullyState['non_striker_id'];
+
+    $hasBallByBallReady = $ballCount > 0
+        && (int)($match['batting_team_id'] ?? 0) > 0
+        && (int)($match['bowling_team_id'] ?? 0) > 0;
+
+    $isScoreboardReady = ($hasGullyReady || $hasBallByBallReady);
+}
 
 if ($isDemoMode) {
     $match = [
@@ -438,6 +469,30 @@ main.cp-container {
         </div>
     </div>
 
+    <?php if (!$isDemoMode && !$isScoreboardReady): ?>
+        <div class="cp-card p-4 p-md-5 text-center my-4" style="border: 1px solid rgba(250, 204, 21, 0.35); background: rgba(15, 25, 34, 0.9);">
+            <div class="mb-3">
+                <span class="badge bg-warning text-dark px-3 py-2">
+                    <i class="fas fa-lock me-1"></i> MATCH SCORE NOT LOADED YET
+                </span>
+            </div>
+            <h4 class="fw-bold text-white mb-2">Waiting for Toss, Opening Batsmen &amp; Bowler</h4>
+            <p class="cp-muted mx-auto mb-4" style="max-width: 560px;">
+                The live scoreboard cannot load until the <strong>Toss</strong> is completed and the
+                <strong>Striker</strong>, <strong>Non-Striker</strong>, and <strong>Bowler</strong> are selected for this match.
+            </p>
+            <div class="d-flex flex-wrap justify-content-center gap-2">
+                <?php if (!empty($_SESSION['user']) && in_array($_SESSION['user']['role'] ?? '', ['admin', 'organizer'], true)): ?>
+                    <a href="live_score_board.php?match_id=<?= (int)$match_id ?>" class="btn btn-success px-4">
+                        <i class="fas fa-coins me-1"></i> Complete Toss &amp; Select Players
+                    </a>
+                <?php endif; ?>
+                <a href="match_scoreboard.php?demo=1" class="btn btn-outline-info px-4">
+                    <i class="fas fa-vr-cardboard me-1"></i> View 3D Demo Instead
+                </a>
+            </div>
+        </div>
+    <?php else: ?>
     <!-- HERO 3D STADIUM & IN-GROUND SCORE/PLAYER STAGE -->
     <div class="broadcast-stage mb-3" id="broadcastStage">
         <div id="fieldContainer3d"></div>
@@ -767,6 +822,7 @@ main.cp-container {
             </div>
         </div>
     </div>
+    <?php endif; ?>
 </div>
 
 <!-- 3D Engine & Chart Libraries -->
@@ -781,6 +837,7 @@ const matchId = <?= (int)$match_id ?>;
 const innings = <?= (int)$innings ?>;
 const oversLimit = <?= (int)$oversLimit ?>;
 const isDemoMode = <?= $isDemoMode ? 'true' : 'false' ?>;
+const isScoreboardReady = <?= ($isDemoMode || $isScoreboardReady) ? 'true' : 'false' ?>;
 const apiMatchStateUrl = <?= json_encode(url_for('api/match_state.php')) ?>;
 
 let field3d = null;
@@ -862,6 +919,10 @@ const commentaries = {
 };
 
 document.addEventListener('DOMContentLoaded', function() {
+    if (!isScoreboardReady) {
+        return;
+    }
+
     try {
         field3d = new CricketField3D('fieldContainer3d', {
             isInteractive: true,
@@ -909,6 +970,9 @@ function refreshScoreboard() {
         .then(data => {
             if (!data || data.error) {
                 console.error(data ? data.error : 'Empty response');
+                return;
+            }
+            if (data.setup_complete === false) {
                 return;
             }
             applyMatchData(data);

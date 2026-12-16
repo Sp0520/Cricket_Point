@@ -12,6 +12,7 @@ require_once __DIR__ . '/../database/cricket_db.php';
 header('Content-Type: application/json');
 
 try {
+    $pdo = db();
     $match_id = (int)($_GET['match_id'] ?? 0);
     $innings = (int)($_GET['innings'] ?? 1);
 
@@ -29,6 +30,134 @@ try {
     $battingTeamId = (int)$match['batting_team_id'];
     $bowlingTeamId = (int)$match['bowling_team_id'];
 
+    // Get all balls history for graphs and last ball details
+    $stHistory = $pdo->prepare("
+        SELECT id, over_number, ball_number, bowler_id, striker_id, non_striker_id,
+               runs_off_bat, extras, extra_type, total_runs, is_wicket, wicket_type
+        FROM ball_by_ball
+        WHERE match_id = :match_id AND innings = :innings
+        ORDER BY id ASC
+    ");
+    $stHistory->execute([':match_id' => $match_id, ':innings' => $innings]);
+    $historyBalls = $stHistory->fetchAll() ?: [];
+
+    // If ball_by_ball has no records yet, fall back to live_score_board gully_state
+    if (count($historyBalls) === 0) {
+        $gullyState = !empty($match['gully_state'])
+            ? json_decode((string)$match['gully_state'], true)
+            : null;
+
+        $hasGullyPlayers = is_array($gullyState)
+            && !empty($gullyState['started'])
+            && (int)($gullyState['batting_team_id'] ?? 0) > 0
+            && (int)($gullyState['bowling_team_id'] ?? 0) > 0
+            && (int)($gullyState['striker_id'] ?? 0) > 0
+            && (int)($gullyState['non_striker_id'] ?? 0) > 0
+            && (int)($gullyState['bowler_id'] ?? 0) > 0
+            && (int)$gullyState['striker_id'] !== (int)$gullyState['non_striker_id'];
+
+        if (!$hasGullyPlayers) {
+            echo json_encode([
+                'setup_complete' => false,
+                'match_id' => $match_id,
+                'match_name' => $match['match_name'],
+                'status' => $match['status'] ?? 'setup',
+                'message' => 'Match setup incomplete: toss, batsmen, and bowler must be selected before match score can load.',
+            ]);
+            exit;
+        }
+
+        $gBatTeamId = (int)$gullyState['batting_team_id'];
+        $gBowlTeamId = (int)$gullyState['bowling_team_id'];
+        $gStrikerId = (int)$gullyState['striker_id'];
+        $gNonStrikerId = (int)$gullyState['non_striker_id'];
+        $gBowlerId = (int)$gullyState['bowler_id'];
+
+        $playerIds = array_values(array_unique([$gStrikerId, $gNonStrikerId, $gBowlerId]));
+        $ph = implode(',', array_fill(0, count($playerIds), '?'));
+        $stPlayers = $pdo->prepare("SELECT id, full_name FROM players WHERE id IN ($ph)");
+        $stPlayers->execute($playerIds);
+        $playerNames = [];
+        foreach ($stPlayers->fetchAll() as $row) {
+            $playerNames[(int)$row['id']] = (string)$row['full_name'];
+        }
+
+        $teamIds = array_values(array_unique([$gBatTeamId, $gBowlTeamId]));
+        $tph = implode(',', array_fill(0, count($teamIds), '?'));
+        $stTeams = $pdo->prepare("SELECT id, team_name FROM teams WHERE id IN ($tph)");
+        $stTeams->execute($teamIds);
+        $teamNames = [];
+        foreach ($stTeams->fetchAll() as $row) {
+            $teamNames[(int)$row['id']] = (string)$row['team_name'];
+        }
+
+        $gRuns = (int)($gullyState['runs'] ?? 0);
+        $gWickets = (int)($gullyState['wickets'] ?? 0);
+        $gBalls = (int)($gullyState['balls'] ?? 0);
+        $gOversInt = intdiv($gBalls, 6);
+        $gBallsRem = $gBalls % 6;
+        $gOversDisp = "{$gOversInt}.{$gBallsRem}";
+        $gRunRate = $gBalls > 0 ? round($gRuns / ($gBalls / 6), 2) : 0;
+
+        $pStats = is_array($gullyState['player_stats'] ?? null) ? $gullyState['player_stats'] : [];
+        $sStat = $pStats[(string)$gStrikerId] ?? [];
+        $nsStat = $pStats[(string)$gNonStrikerId] ?? [];
+        $bStat = $pStats[(string)$gBowlerId] ?? [];
+        $bBalls = (int)($bStat['bowled_balls'] ?? 0);
+        $bOvers = intdiv($bBalls, 6) . '.' . ($bBalls % 6);
+
+        echo json_encode([
+            'setup_complete' => true,
+            'match_id' => $match_id,
+            'match_name' => $match['match_name'],
+            'status' => $match['status'] ?? 'live',
+            'innings' => $innings,
+            'field_setup' => $match['field_setup'] ?? 'normal',
+            'last_ball_details' => null,
+            'graph_worm' => [],
+            'graph_run_rate' => ['labels' => [], 'runs' => []],
+            'batting_team' => [
+                'id' => $gBatTeamId,
+                'name' => $teamNames[$gBatTeamId] ?? ($match['batting_team_name'] ?? 'Batting Team')
+            ],
+            'bowling_team' => [
+                'id' => $gBowlTeamId,
+                'name' => $teamNames[$gBowlTeamId] ?? ($match['bowling_team_name'] ?? 'Bowling Team')
+            ],
+            'score' => [
+                'total_runs' => $gRuns,
+                'wickets' => $gWickets,
+                'overs' => $gOversDisp,
+                'run_rate' => $gRunRate,
+                'target' => null,
+                'runs_needed' => null,
+                'required_run_rate' => 0
+            ],
+            'batting_lineup' => get_batting_lineup($gBatTeamId, $match_id, $innings),
+            'bowling_lineup' => get_bowling_lineup($gBowlTeamId, $match_id, $innings),
+            'last_six_balls' => [],
+            'next_striker' => [
+                'id' => $gStrikerId,
+                'name' => $playerNames[$gStrikerId] ?? 'Striker',
+                'runs' => (int)($sStat['runs'] ?? 0),
+                'balls' => (int)($sStat['balls'] ?? 0)
+            ],
+            'non_striker' => [
+                'id' => $gNonStrikerId,
+                'name' => $playerNames[$gNonStrikerId] ?? 'Non-Striker',
+                'runs' => (int)($nsStat['runs'] ?? 0),
+                'balls' => (int)($nsStat['balls'] ?? 0)
+            ],
+            'bowler' => [
+                'id' => $gBowlerId,
+                'name' => $playerNames[$gBowlerId] ?? 'Bowler',
+                'overs' => $bOvers,
+                'wickets' => (int)($bStat['wickets'] ?? 0)
+            ]
+        ]);
+        exit;
+    }
+
     // Get batting lineup
     $battingLineup = get_batting_lineup($battingTeamId, $match_id, $innings);
     $bowlingLineup = get_bowling_lineup($bowlingTeamId, $match_id, $innings);
@@ -42,16 +171,6 @@ try {
         $totalOvers = $score['overs_completed'] + ($balls / 6);
         $runRate = $totalOvers > 0 ? round((int)$score['total_runs'] / $totalOvers, 2) : 0;
     }
-
-    // Get all balls history for graphs and last ball details
-    $stHistory = $pdo->prepare("
-        SELECT id, over_number, ball_number, runs_off_bat, extras, extra_type, total_runs, is_wicket, wicket_type
-        FROM ball_by_ball
-        WHERE match_id = :match_id AND innings = :innings
-        ORDER BY id ASC
-    ");
-    $stHistory->execute([':match_id' => $match_id, ':innings' => $innings]);
-    $historyBalls = $stHistory->fetchAll() ?: [];
 
     $lastBall = count($historyBalls) > 0 ? $historyBalls[count($historyBalls) - 1] : null;
     $lastBallDetails = null;
@@ -128,7 +247,12 @@ try {
         }
     }
 
+    $activeStrikerId = (int)($lastBall['striker_id'] ?? $match['striker_id'] ?? 0);
+    $activeNonStrikerId = (int)($lastBall['non_striker_id'] ?? $match['non_striker_id'] ?? 0);
+    $activeBowlerId = (int)($lastBall['bowler_id'] ?? $match['bowler_id'] ?? 0);
+
     $response = [
+        'setup_complete' => true,
         'match_id' => $match_id,
         'match_name' => $match['match_name'],
         'status' => $match['status'] ?? 'scheduled',
@@ -163,22 +287,22 @@ try {
             return format_ball_display($ball);
         }, $lastSixBalls),
         'next_striker' => [
-            'id' => $match['striker_id'] ?? null,
+            'id' => $activeStrikerId ?: null,
             'name' => $match['striker_name'] ?? null,
-            'runs' => (int)get_batsman_stats($match['id'], $match['striker_id'] ?? 0, $innings)['runs'] ?? 0,
-            'balls' => (int)get_batsman_stats($match['id'], $match['striker_id'] ?? 0, $innings)['balls_faced'] ?? 0
+            'runs' => (int)(get_batsman_stats((int)$match['id'], $activeStrikerId, $innings)['runs'] ?? 0),
+            'balls' => (int)(get_batsman_stats((int)$match['id'], $activeStrikerId, $innings)['balls_faced'] ?? 0)
         ],
         'non_striker' => [
-            'id' => $match['non_striker_id'] ?? null,
+            'id' => $activeNonStrikerId ?: null,
             'name' => $match['non_striker_name'] ?? null,
-            'runs' => (int)get_batsman_stats($match['id'], $match['non_striker_id'] ?? 0, $innings)['runs'] ?? 0,
-            'balls' => (int)get_batsman_stats($match['id'], $match['non_striker_id'] ?? 0, $innings)['balls_faced'] ?? 0
+            'runs' => (int)(get_batsman_stats((int)$match['id'], $activeNonStrikerId, $innings)['runs'] ?? 0),
+            'balls' => (int)(get_batsman_stats((int)$match['id'], $activeNonStrikerId, $innings)['balls_faced'] ?? 0)
         ],
         'bowler' => [
-            'id' => $match['bowler_id'] ?? null,
+            'id' => $activeBowlerId ?: null,
             'name' => $match['bowler_name'] ?? null,
-            'overs' => get_bowler_overs_display($match['id'], $match['bowler_id'] ?? 0, $innings),
-            'wickets' => (int)get_bowler_stats($match['id'], $match['bowler_id'] ?? 0, $innings)['wickets'] ?? 0
+            'overs' => get_bowler_overs_display((int)$match['id'], $activeBowlerId, $innings),
+            'wickets' => (int)(get_bowler_stats((int)$match['id'], $activeBowlerId, $innings)['wickets'] ?? 0)
         ]
     ];
 
