@@ -48,7 +48,6 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
         <div class="collapse navbar-collapse" id="cpNav">
           <ul class="navbar-nav me-auto mb-2 mb-lg-0">
             <li class="nav-item"><a class="nav-link text-info fw-semibold" href="<?= h(url_for('match_scoreboard.php')) ?>"><i class="fas fa-vr-cardboard me-1"></i>3D Scoreboard</a></li>
-            <li class="nav-item"><a class="nav-link text-success fw-semibold" href="<?= h(url_for('world_matches.php')) ?>"><i class="fas fa-globe me-1"></i>World &amp; IPL Live</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('leaderboard.php')) ?>">Leaderboard</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('matches.php')) ?>">Matches</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('mom.php')) ?>">Man of the Match</a></li>
