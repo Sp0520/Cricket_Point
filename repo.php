@@ -234,6 +234,7 @@ function fetch_upcoming_matches(int $limit = 10): array
 function fetch_upcoming_tournaments_for_player(int $playerId, ?int $teamId, int $limit = 12): array
 {
     $pdo = db();
+    $teamJoinCondition = $teamId !== null ? 'rt.team_id = :teamId' : '1 = 0';
     $st = $pdo->prepare("
       SELECT
         t.*,
@@ -255,13 +256,15 @@ function fetch_upcoming_tournaments_for_player(int $playerId, ?int $teamId, int 
       LEFT JOIN tournament_registrations rt
         ON rt.tournament_id = t.id
        AND rt.registrant_type = 'team'
-       AND (:teamId IS NOT NULL AND rt.team_id = :teamId)
+       AND $teamJoinCondition
       WHERE t.start_date >= CURDATE()
       ORDER BY t.start_date ASC, t.id ASC
       LIMIT :lim
     ");
     $st->bindValue(':pid', $playerId, PDO::PARAM_INT);
-    $st->bindValue(':teamId', $teamId, $teamId === null ? PDO::PARAM_NULL : PDO::PARAM_INT);
+    if ($teamId !== null) {
+        $st->bindValue(':teamId', $teamId, PDO::PARAM_INT);
+    }
     $st->bindValue(':lim', $limit, PDO::PARAM_INT);
     $st->execute();
     return $st->fetchAll();
