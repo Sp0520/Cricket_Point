@@ -9,7 +9,6 @@ DROP TABLE IF EXISTS ball_by_ball;
 DROP TABLE IF EXISTS tournament_registrations;
 DROP TABLE IF EXISTS team_players;
 DROP TABLE IF EXISTS player_match_stats;
-DROP TABLE IF EXISTS otp_verifications;
 DROP TABLE IF EXISTS matches;
 DROP TABLE IF EXISTS tournaments;
 DROP TABLE IF EXISTS teams;
@@ -36,7 +35,6 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   role ENUM('admin','player','organizer') NOT NULL DEFAULT 'player',
   player_id INT UNSIGNED NULL,
-  verified TINYINT(1) NOT NULL DEFAULT 0,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uq_users_email (email),
@@ -46,29 +44,6 @@ CREATE TABLE IF NOT EXISTS users (
   CONSTRAINT fk_users_player
     FOREIGN KEY (player_id) REFERENCES players(id)
     ON DELETE SET NULL
-    ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
-
-CREATE TABLE IF NOT EXISTS otp_verifications (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  user_id INT UNSIGNED NULL,
-  email VARCHAR(190) NULL,
-  phone VARCHAR(32) NULL,
-  purpose ENUM('registration','login') NOT NULL DEFAULT 'registration',
-  otp_hash VARCHAR(255) NOT NULL,
-  attempts INT UNSIGNED NOT NULL DEFAULT 0,
-  max_attempts TINYINT UNSIGNED NOT NULL DEFAULT 3,
-  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  expires_at DATETIME NOT NULL,
-  last_sent_at DATETIME NOT NULL,
-  verified_at DATETIME DEFAULT NULL,
-  PRIMARY KEY (id),
-  KEY idx_otp_user (user_id),
-  KEY idx_otp_email (email),
-  KEY idx_otp_phone (phone),
-  CONSTRAINT fk_otp_user
-    FOREIGN KEY (user_id) REFERENCES users(id)
-    ON DELETE CASCADE
     ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
@@ -306,8 +281,8 @@ CREATE TABLE IF NOT EXISTS player_points (
 -- email: admin@cricket.local
 
 -- password: admin123
-INSERT INTO users (name, email, password_hash, role, verified)
-SELECT 'Admin', 'admin@cricket.local', '$2y$10$UuiL9Hu1z03WMmJC2IU8GO5L8i/y3ZunNWM/RQOURY2EXrESxJIIG', 'admin', 1
+INSERT INTO users (name, email, password_hash, role)
+SELECT 'Admin', 'admin@cricket.local', '$2y$10$UuiL9Hu1z03WMmJC2IU8GO5L8i/y3ZunNWM/RQOURY2EXrESxJIIG', 'admin'
 FROM DUAL
 WHERE NOT EXISTS (SELECT 1 FROM users WHERE email='admin@cricket.local');
 

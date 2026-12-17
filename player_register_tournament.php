@@ -7,7 +7,6 @@ require_once __DIR__ . '/repo.php';
 require_once __DIR__ . '/contact_util.php';
 
 require_login();
-require_verified();
 $u = current_user();
 if (($u['role'] ?? '') !== 'player' || empty($u['player_id'])) {
     http_response_code(403);

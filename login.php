@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
-require_once __DIR__ . '/otp.php';
 
 if (is_logged_in()) {
 
@@ -55,36 +54,25 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (!$u || !password_verify($pass, (string)$u['password_hash'])) {
             $err = 'Invalid email/mobile or password.';
         } else {
-            if (!((bool)($u['verified'] ?? false))) {
-                $_SESSION['otp_pending'] = ['user_id' => (int)$u['id'], 'purpose' => 'login'];
-                if (!send_user_otp($u, 'login')) {
-                    header('Location: ' . url_for('otp_verify.php') . '?msg=not_sent');
-                    exit;
-                } else {
-                    header('Location: ' . url_for('otp_verify.php'));
-                    exit;
-                }
-            } else {
-                login_user($u);
+            login_user($u);
 
-                if ($u['role'] === 'admin') {
-                    header('Location: admin.php');
-                    exit;
-                }
-
-                if ($u['role'] === 'organizer') {
-                    header('Location: organizer_dashboard.php');
-                    exit;
-                }
-
-                if (!empty($u['player_id'])) {
-                    header('Location: player.php?id=' . (int)$u['player_id']);
-                    exit;
-                }
-
-                header('Location: index.php');
+            if ($u['role'] === 'admin') {
+                header('Location: admin.php');
                 exit;
             }
+
+            if ($u['role'] === 'organizer') {
+                header('Location: organizer_dashboard.php');
+                exit;
+            }
+
+            if (!empty($u['player_id'])) {
+                header('Location: player.php?id=' . (int)$u['player_id']);
+                exit;
+            }
+
+            header('Location: index.php');
+            exit;
         }
     }
 }

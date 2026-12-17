@@ -122,7 +122,7 @@ $migrations = [
     'upgrade_20260329_team_contact.sql',
     'upgrade_20260330_ball_by_ball.sql',
     'upgrade_20260401_live_scoring.sql',
-    'upgrade_20260402_otp_verification.sql',
+    'upgrade_20260402_user_phone.sql',
     'upgrade_20260714_payments.sql',
 ];
 

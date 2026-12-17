@@ -3,7 +3,6 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
-require_once __DIR__ . '/otp.php';
 require_once __DIR__ . '/contact_util.php';
 require_once __DIR__ . '/upload.php';
 
@@ -71,7 +70,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $hash = password_hash($pass, PASSWORD_DEFAULT);
-            $st = $pdo->prepare('INSERT INTO users (name, email, phone, password_hash, role, player_id, verified) VALUES (:n, :e, :p, :h, :r, :pid, 0)');
+            $st = $pdo->prepare('INSERT INTO users (name, email, phone, password_hash, role, player_id) VALUES (:n, :e, :p, :h, :r, :pid)');
             $st->execute([
                 ':n' => $name,
                 ':e' => $email !== '' ? $email : null,
@@ -84,16 +83,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $userId = (int)$pdo->lastInsertId();
             $pdo->commit();
 
-            $userRow = ['id' => $userId, 'name' => $name, 'email' => $email, 'phone' => $phone, 'role' => 'player'];
-            if (!send_user_otp($userRow, 'registration')) {
-                // Keep pending OTP state and show message if email/SMS failed
-                $_SESSION['otp_pending'] = ['user_id' => $userId, 'purpose' => 'registration'];
-                header('Location: ' . url_for('otp_verify.php') . '?msg=not_sent');
-                exit;
-            }
-
-            $_SESSION['otp_pending'] = ['user_id' => $userId, 'purpose' => 'registration'];
-            header('Location: ' . url_for('otp_verify.php'));
+            login_user([
+                'id' => $userId,
+                'name' => $name,
+                'email' => $email !== '' ? $email : '',
+                'phone' => $phone,
+                'role' => 'player',
+                'player_id' => $playerId,
+                'is_paid_member' => false,
+            ]);
+            header('Location: ' . url_for('player.php?id=' . $playerId));
             exit;
         } catch (Throwable $e) {
           if ($pdo->inTransaction()) {

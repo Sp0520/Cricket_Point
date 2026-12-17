@@ -89,25 +89,8 @@ function login_user(array $userRow): void
         'player_id' => $userRow['player_id'] !== null
             ? (int)$userRow['player_id']
             : null,
-        'verified' => (bool)($userRow['verified'] ?? false),
         'is_paid_member' => (bool)($userRow['is_paid_member'] ?? false),
     ];
-}
-
-function is_verified(): bool
-{
-    $u = current_user();
-    return $u !== null && !empty($u['verified']);
-}
-
-function require_verified(): void
-{
-    require_login();
-
-    if (!is_verified()) {
-        header('Location: otp_verify.php?message=verify_first');
-        exit;
-    }
 }
 
 /*

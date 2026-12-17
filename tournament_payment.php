@@ -5,7 +5,6 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 
 require_login();
-require_verified();
 
 $registrationId = (int)($_GET['registration_id'] ?? 0);
 if ($registrationId <= 0) {
