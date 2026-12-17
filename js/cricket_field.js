@@ -39,6 +39,8 @@ class CricketField3D {
         this.lastBallId = null;
         this.currentOverNum = null;
         this.isAnimating = false;
+        this.activeBallTimeline = null;
+        this.activeOverlayEls = [];
         this.currentCameraView = 'broadcast';
         this.droneAngle = 0;
         this.clock = new THREE.Clock();
@@ -1224,6 +1226,7 @@ class CricketField3D {
                 batGroup.position.set(0.32, 0.85, 0.18);
                 batGroup.rotation.set(0.15, 0, -0.15);
                 bodyGroup.add(batGroup);
+                this.nonStrikerBatMesh = batGroup;
                 leftArmGroup.rotation.set(-0.15, 0, -0.1);
                 rightArmGroup.rotation.set(-0.35, 0, 0.15);
             }
@@ -1272,7 +1275,20 @@ class CricketField3D {
             bodyGroup,
             leftLeg,
             rightLeg,
+            leftArmGroup,
+            rightArmGroup,
             halo,
+            isRunning: false,
+            runSpeed: 16,
+            defaultArmRot: id === 'striker'
+                ? { lx: -0.6, lz: -0.35, rx: -0.55, rz: 0.3 }
+                : (id === 'nonStriker'
+                    ? { lx: -0.15, lz: -0.1, rx: -0.35, rz: 0.15 }
+                    : (isKeeper
+                        ? { lx: -0.85, lz: -0.2, rx: -0.85, rz: 0.2 }
+                        : (isBowler
+                            ? { lx: -0.25, lz: -0.15, rx: -0.25, rz: 0.15 }
+                            : { lx: -0.35, lz: -0.18, rx: -0.35, rz: 0.18 }))),
             phase: Math.random() * Math.PI * 2
         };
 
@@ -1447,7 +1463,7 @@ class CricketField3D {
             const isFirstLoad = (this.lastBallId === null);
             this.lastBallId = data.last_ball_details.id;
 
-            if (!isFirstLoad && !this.isAnimating) {
+            if (!isFirstLoad) {
                 this.triggerLiveBallSequence(data.last_ball_details);
             }
         }
@@ -1568,173 +1584,550 @@ class CricketField3D {
         });
     }
 
-    triggerLiveBallSequence(ballDetails) {
-        if (!ballDetails) return;
-        this.isAnimating = true;
+    setPlayerRunning(id, running, speed = 16) {
+        const meta = this.playerMeta[id];
+        if (!meta) return;
+        meta.isRunning = !!running;
+        meta.runSpeed = speed;
+        if (!running) {
+            if (meta.leftLeg) meta.leftLeg.rotation.x = 0;
+            if (meta.rightLeg) meta.rightLeg.rotation.x = 0;
+            if (meta.bodyGroup) meta.bodyGroup.rotation.x = 0;
+            if (meta.leftArmGroup && meta.defaultArmRot) {
+                meta.leftArmGroup.rotation.set(meta.defaultArmRot.lx, 0, meta.defaultArmRot.lz);
+            }
+            if (meta.rightArmGroup && meta.defaultArmRot) {
+                meta.rightArmGroup.rotation.set(meta.defaultArmRot.rx, 0, meta.defaultArmRot.rz);
+            }
+        }
+    }
 
-        this.ball.position.set(0, -5, 0);
-        this.resetWickets();
+    resetActionActors() {
+        if (this.activeBallTimeline) {
+            this.activeBallTimeline.kill();
+            this.activeBallTimeline = null;
+        }
+        if (this.activeOverlayEls && this.activeOverlayEls.length) {
+            this.activeOverlayEls.forEach(el => {
+                if (el && el.parentNode) {
+                    gsap.killTweensOf(el);
+                    el.remove();
+                }
+            });
+            this.activeOverlayEls = [];
+        }
+
+        const preset = this.fieldPresets[this.fieldSetup] || this.fieldPresets.normal;
+        Object.keys(this.players).forEach(id => {
+            const p = this.players[id];
+            if (!p) return;
+            gsap.killTweensOf(p.position);
+            gsap.killTweensOf(p.rotation);
+            this.setPlayerRunning(id, false);
+
+            if (id === 'striker') {
+                p.position.set(0, 0, 9.2);
+                p.rotation.set(0, Math.PI, 0);
+            } else if (id === 'nonStriker') {
+                p.position.set(-1.1, 0, -9.2);
+                p.rotation.set(0, 0, 0);
+            } else if (id === 'bowler') {
+                p.position.set(0, 0, -19.5);
+                p.rotation.set(0, 0, 0);
+            } else if (preset[id]) {
+                p.position.set(preset[id].x, 0, preset[id].z);
+                if (id === 'keeper') {
+                    p.rotation.set(0, 0, 0);
+                    p.lookAt(0, 0, 9.2);
+                } else {
+                    p.lookAt(0, 0, 10);
+                }
+            }
+        });
+
+        if (this.ball) {
+            gsap.killTweensOf(this.ball.position);
+            gsap.killTweensOf(this.ball.scale);
+            this.ball.scale.set(1, 1, 1);
+            this.ball.position.set(0, -5, 0);
+        }
         if (this.batMesh) {
+            gsap.killTweensOf(this.batMesh.rotation);
             this.batMesh.rotation.set(0.35, -0.2, -0.35);
         }
+        if (this.bowlerArmGroup) {
+            gsap.killTweensOf(this.bowlerArmGroup.rotation);
+            this.bowlerArmGroup.rotation.set(-0.25, 0, 0.15);
+        }
+        this.resetWickets();
+    }
+
+    spawn3DScoreSprite(text, accentHex = '#15d17a', x = 0, y = 2.8, z = 6) {
+        if (!this.fieldGroup) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = 512;
+        canvas.height = 256;
+        const ctx = canvas.getContext('2d');
+
+        ctx.clearRect(0, 0, 512, 256);
+        ctx.fillStyle = 'rgba(7, 15, 22, 0.88)';
+        ctx.strokeStyle = accentHex;
+        ctx.lineWidth = 8;
+        ctx.beginPath();
+        if (ctx.roundRect) {
+            ctx.roundRect(36, 44, 440, 168, 44);
+        } else {
+            ctx.rect(36, 44, 440, 168);
+        }
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = accentHex;
+        ctx.font = '900 92px Outfit, Arial, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(text, 256, 130);
+
+        const tex = new THREE.CanvasTexture(canvas);
+        const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 0, depthTest: false });
+        const sprite = new THREE.Sprite(mat);
+        sprite.position.set(x, y, z);
+        sprite.scale.set(4.5, 2.25, 1);
+        this.fieldGroup.add(sprite);
+
+        gsap.to(mat, { opacity: 1, duration: 0.2, ease: 'power2.out' });
+        gsap.to(sprite.scale, { x: 6.2, y: 3.1, duration: 0.45, ease: 'back.out(1.7)' });
+        gsap.to(sprite.position, { y: y + 3.2, duration: 1.5, ease: 'power1.out' });
+        gsap.to(mat, {
+            opacity: 0,
+            duration: 0.45,
+            delay: 1.1,
+            onComplete: () => {
+                this.fieldGroup.remove(sprite);
+                tex.dispose();
+                mat.dispose();
+            }
+        });
+    }
+
+    spawnCreasePulse(zPos, colorHex = 0x15d17a) {
+        if (!this.fieldGroup) return;
+        const ringGeom = new THREE.RingGeometry(0.45, 0.72, 32);
+        ringGeom.rotateX(-Math.PI / 2);
+        const ringMat = new THREE.MeshBasicMaterial({
+            color: colorHex,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.95
+        });
+        const ring = new THREE.Mesh(ringGeom, ringMat);
+        ring.position.set(0, 0.04, zPos);
+        this.fieldGroup.add(ring);
+
+        gsap.to(ring.scale, { x: 3.2, y: 3.2, z: 3.2, duration: 0.55, ease: 'power2.out' });
+        gsap.to(ringMat, {
+            opacity: 0,
+            duration: 0.55,
+            onComplete: () => {
+                this.fieldGroup.remove(ring);
+                ringGeom.dispose();
+                ringMat.dispose();
+            }
+        });
+    }
+
+    showPitchRunTracker(totalRuns, extraType = 'none') {
+        if (this.options.isMini || !this.container) return null;
+        const tracker = document.createElement('div');
+        tracker.style.position = 'absolute';
+        tracker.style.top = '18%';
+        tracker.style.left = '50%';
+        tracker.style.zIndex = '24';
+        tracker.style.pointerEvents = 'none';
+        tracker.style.padding = '9px 20px';
+        tracker.style.borderRadius = '999px';
+        tracker.style.background = 'rgba(7, 15, 22, 0.88)';
+        tracker.style.border = '1.5px solid #00d4ff';
+        tracker.style.boxShadow = '0 0 28px rgba(0, 212, 255, 0.35)';
+        tracker.style.backdropFilter = 'blur(10px)';
+        tracker.style.display = 'flex';
+        tracker.style.alignItems = 'center';
+        tracker.style.gap = '10px';
+        tracker.style.fontFamily = "'Outfit', sans-serif";
+
+        const prefix = extraType === 'no_ball' ? 'NB + ' : '';
+        const dotsHtml = Array.from({ length: totalRuns }, (_, idx) =>
+            `<span data-step="${idx + 1}" style="width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;background:rgba(255,255,255,0.12);color:#94a3b8;border:1px solid rgba(255,255,255,0.2);transition:all 0.2s;">${idx + 1}</span>`
+        ).join('');
+
+        tracker.innerHTML = `
+            <span style="font-size:0.78rem;font-weight:800;letter-spacing:0.08em;color:#00d4ff;">🏃 PITCH RUN</span>
+            <span class="run-label" style="font-size:0.95rem;font-weight:900;color:#ffffff;">${prefix}RUNNING...</span>
+            <span style="display:inline-flex;gap:5px;">${dotsHtml}</span>
+        `;
+
+        this.container.appendChild(tracker);
+        this.activeOverlayEls.push(tracker);
+        gsap.fromTo(
+            tracker,
+            { opacity: 0, y: -12, xPercent: -50 },
+            { opacity: 1, y: 0, xPercent: -50, duration: 0.28, ease: 'power2.out' }
+        );
+
+        return {
+            markRun: (completed) => {
+                const stepEl = tracker.querySelector(`[data-step="${completed}"]`);
+                if (stepEl) {
+                    stepEl.style.background = '#15d17a';
+                    stepEl.style.color = '#04140c';
+                    stepEl.style.borderColor = '#15d17a';
+                    stepEl.style.transform = 'scale(1.18)';
+                }
+                const labelEl = tracker.querySelector('.run-label');
+                if (labelEl) {
+                    const txt = completed === 1 ? '1 RUN' : `${completed} RUNS`;
+                    labelEl.textContent = `${prefix}${txt}`;
+                    labelEl.style.color = '#15d17a';
+                }
+            },
+            finish: () => {
+                gsap.to(tracker, {
+                    opacity: 0,
+                    y: -10,
+                    duration: 0.35,
+                    delay: 0.9,
+                    onComplete: () => tracker.remove()
+                });
+            }
+        };
+    }
+
+    triggerLiveBallSequence(ballDetails) {
+        if (!ballDetails) return;
+        this.resetActionActors();
+        this.isAnimating = true;
 
         const bowler = this.players['bowler'];
         const striker = this.players['striker'];
+        const nonStriker = this.players['nonStriker'];
+        const keeper = this.players['keeper'];
         if (!bowler || !striker) {
             this.isAnimating = false;
             return;
         }
 
-        bowler.position.set(0, 0, -19.5);
-        const originalBowlerPos = { x: 0, z: -11.5 };
+        const runs = Number(ballDetails.runs || 0);
+        const extraType = ballDetails.extra_type || 'none';
+        const isWicket = !!ballDetails.is_wicket;
+        const totalBallRuns = Number(ballDetails.total_runs ?? (runs + (extraType === 'wide' || extraType === 'no_ball' ? 1 : 0)));
 
+        const originalBowlerPos = { x: 0, z: -11.5 };
         const tl = gsap.timeline({
             onComplete: () => {
+                this.setPlayerRunning('bowler', false);
                 this.isAnimating = false;
+                this.activeBallTimeline = null;
+            }
+        });
+        this.activeBallTimeline = tl;
+
+        // 1. Bowler Run-Up with animated stride
+        this.setPlayerRunning('bowler', true, 17);
+        tl.to(bowler.position, {
+            z: -10.5,
+            duration: 0.85,
+            ease: 'power1.in',
+            onComplete: () => {
+                this.setPlayerRunning('bowler', false);
+                if (extraType === 'no_ball') {
+                    this.spawnCreasePulse(-9.0, 0xef4444);
+                }
             }
         });
 
-        // Bowler Run-up
-        tl.to(bowler.position, {
-            z: -10.5,
-            duration: 0.9,
-            ease: 'power1.in'
-        });
-
-        // Bowling arm windmill
+        // 2. Bowling arm windmill
         if (this.bowlerArmGroup) {
             tl.to(this.bowlerArmGroup.rotation, {
                 x: -Math.PI * 2,
-                duration: 0.32,
+                duration: 0.3,
                 ease: 'power1.in',
                 onStart: () => {
                     this.ball.position.set(0.35, 1.9, -10.2);
                 }
             });
-            tl.set(this.bowlerArmGroup.rotation, { x: 0 });
+            tl.set(this.bowlerArmGroup.rotation, { x: -0.25 });
         }
 
-        const runs = Number(ballDetails.runs || 0);
-        const extraType = ballDetails.extra_type || 'none';
-        const isWicket = !!ballDetails.is_wicket;
-
-        let bounceZ = 2.5;
+        let bounceZ = 2.4;
         let bounceX = 0;
         let finalX = 0;
         let finalY = 0.25;
         let finalZ = 10.5;
-        let duration = 0.85;
+        let deliveryDuration = 0.52;
 
         if (extraType === 'wide') {
-            bounceX = 1.4;
-            finalX = 3.2;
+            bounceX = 1.45;
+            finalX = 3.1;
             finalZ = 14.5;
-            duration = 0.95;
+            finalY = 0.95;
+            deliveryDuration = 0.55;
         } else if (isWicket && ballDetails.wicket_type === 'bowled') {
             bounceZ = 4.2;
             finalX = 0.05;
             finalZ = 10.2;
             finalY = 0.65;
-            duration = 0.72;
+            deliveryDuration = 0.45;
         } else if (runs === 0 && !isWicket) {
             bounceZ = 2.0;
-            finalX = 0.25;
+            finalX = 0.2;
             finalZ = 14.0;
+            finalY = 0.95;
         } else {
             bounceZ = 2.2;
             const angle = this.getShotAngleForRuns(runs);
-            const distance = runs === 6 ? 68 : (runs === 4 ? 55 : (runs === 3 ? 44 : (runs === 2 ? 28 : 16)));
+            const distance = runs >= 6 ? 76 : (runs === 4 ? 56 : (runs >= 5 ? 48 : (runs === 3 ? 43 : (runs === 2 ? 28 : 17))));
             finalX = Math.cos(angle) * distance;
             finalZ = Math.sin(angle) * distance;
-            if (runs === 6) {
-                finalY = 20;
+            if (runs >= 6) {
+                finalY = 7.5;
             } else if (runs === 4) {
-                finalY = 0.3;
+                finalY = 0.35;
+            } else {
+                finalY = 0.22;
             }
-            duration = runs >= 4 ? 1.35 : 0.95;
         }
 
-        // Delivery to bounce
+        // 3. Delivery to pitch bounce
         tl.to(this.ball.position, {
             x: bounceX,
             y: 0.14,
             z: bounceZ,
-            duration: duration * 0.38,
+            duration: deliveryDuration * 0.62,
             ease: 'power1.in',
             onComplete: () => {
-                this.spawnBounceRipple(bounceX, bounceZ);
+                this.spawnBounceRipple(bounceX, bounceZ, extraType === 'wide' ? 0xf59e0b : 0x00d4ff);
             }
         });
 
-        // Ball to batsman / shot
+        // 4. Ball reaches striker / wide / stumps
+        const contactX = extraType === 'wide' ? 2.1 : (isWicket ? 0.05 : 0);
+        const contactY = extraType === 'wide' ? 0.72 : (isWicket ? 0.65 : 0.85);
+        const contactZ = extraType === 'wide' ? 10.5 : (isWicket ? 10.1 : 9.2);
+
         const postShotCurve = new THREE.QuadraticBezierCurve3(
-            new THREE.Vector3(bounceX, 0.14, bounceZ),
-            new THREE.Vector3(0, 0.95, 9.5),
+            new THREE.Vector3(contactX, contactY, contactZ),
+            new THREE.Vector3(
+                finalX * 0.5,
+                runs >= 6 ? 26 : (runs === 4 ? 2.6 : 3.2),
+                contactZ + (finalZ - contactZ) * 0.5
+            ),
             new THREE.Vector3(finalX, finalY, finalZ)
         );
 
         tl.to(this.ball.position, {
-            x: 0,
-            y: 0.85,
-            z: 9.2,
-            duration: duration * 0.22,
+            x: contactX,
+            y: contactY,
+            z: contactZ,
+            duration: deliveryDuration * 0.38,
             ease: 'none',
             onComplete: () => {
-                if (this.batMesh && !isWicket) {
-                    gsap.to(this.batMesh.rotation, { x: -0.65, y: -0.8, z: 0.95, duration: 0.16, ease: 'power2.out' });
-                    gsap.to(this.batMesh.rotation, { x: 0.35, y: -0.2, z: -0.35, duration: 0.45, delay: 0.6, ease: 'power1.inOut' });
+                if (this.batMesh && !isWicket && extraType !== 'wide') {
+                    const bigSwing = runs >= 4;
+                    gsap.to(this.batMesh.rotation, {
+                        x: bigSwing ? -0.95 : -0.55,
+                        y: bigSwing ? -1.05 : -0.7,
+                        z: bigSwing ? 1.15 : 0.85,
+                        duration: 0.15,
+                        ease: 'power2.out'
+                    });
+                    gsap.to(this.batMesh.rotation, {
+                        x: 0.35,
+                        y: -0.2,
+                        z: -0.35,
+                        duration: 0.4,
+                        delay: 0.55,
+                        ease: 'power1.inOut'
+                    });
                 }
+
+                // Wide ball keeper sidestep
+                if (extraType === 'wide' && keeper) {
+                    gsap.to(keeper.position, { x: 2.6, duration: 0.28, ease: 'power2.out' });
+                }
+
+                // Draw glowing trajectory for scoring shots or wickets
                 if (runs > 0 || isWicket) {
                     this.drawTrajectoryLine(postShotCurve, runs, isWicket);
                 }
-            }
-        });
 
-        // Shot travel arc
-        tl.to(this.ball.position, {
-            x: finalX,
-            y: runs === 6 ? 22 : (runs === 4 ? 1.8 : finalY),
-            z: finalZ,
-            duration: duration * 0.45,
-            ease: runs === 6 ? 'sine.out' : 'power1.out',
-            onComplete: () => {
-                if (isWicket) {
-                    this.explodeStumps();
-                    this.triggerBanner('OUT!', '#ef4444', 'WICKET!');
-                    this.triggerLedAlert('#ef4444', 'WICKET!  •  OUT!  •  STADIUM ALERT  •  ');
-                    this.triggerCelebrationFX(0, 2, 10.2, 0xef4444);
-                } else if (runs === 6) {
-                    this.triggerBanner('SIX!', '#ec4899', 'MAXIMUM 6 RUNS');
-                    this.triggerLedAlert('#ec4899', 'MAXIMUM SIX!  •  6 RUNS  •  IN THE CROWD  •  ');
-                    this.triggerCelebrationFX(finalX * 0.78, 6, finalZ * 0.78, 0xec4899);
-                    this.addWagonLine(finalX * 0.85, finalZ * 0.85, 0xec4899);
-                } else if (runs === 4) {
-                    this.triggerBanner('FOUR!', '#ffb703', 'CRACKING BOUNDARY');
-                    this.triggerLedAlert('#ffb703', 'BOUNDARY FOUR!  •  4 RUNS  •  CRICKET POINTS  •  ');
-                    this.triggerCelebrationFX(finalX * 0.95, 2, finalZ * 0.95, 0xffb703);
-                    this.addWagonLine(finalX, finalZ, 0xffb703);
-                    this.triggerFielderChase(finalX, finalZ, runs);
-                } else if (runs > 0) {
-                    this.addWagonLine(finalX, finalZ, 0x00d4ff);
-                    this.triggerFielderChase(finalX, finalZ, runs);
-                    this.triggerBatsmenRuns(runs);
+                // Start batsmen pitch running immediately on bat contact for 1, 2, 3, 5 runs!
+                if (!isWicket && extraType !== 'wide' && runs >= 1 && runs !== 4 && runs < 6) {
+                    this.triggerBatsmenRuns(runs, extraType, totalBallRuns);
                 }
             }
         });
 
-        // Bowler walk back
+        // 5. Shot travel (Parabolic 3D curve for SIX+, bouncing skim for FOUR, arc+roll for 1-3, keeper collect for dot/wide)
+        if (runs >= 6 && !isWicket && extraType !== 'wide') {
+            const arcProgress = { t: 0 };
+            tl.to(arcProgress, {
+                t: 1,
+                duration: 1.35,
+                ease: 'power1.out',
+                onUpdate: () => {
+                    const pt = postShotCurve.getPoint(arcProgress.t);
+                    this.ball.position.copy(pt);
+                },
+                onComplete: () => {
+                    const headline = extraType === 'no_ball'
+                        ? `NO BALL + SIX! (+${totalBallRuns})`
+                        : (runs > 6 ? `${runs} RUNS!` : 'SIX!');
+                    const subline = extraType === 'no_ball'
+                        ? `FREE HIT NEXT BALL • +${totalBallRuns} RUNS`
+                        : 'MAXIMUM 6 RUNS • INTO THE STANDS';
+
+                    this.triggerBanner(headline, '#ec4899', subline);
+                    this.triggerLedAlert('#ec4899', `MAXIMUM SIX!  •  +${totalBallRuns} RUNS  •  IN THE CROWD  •  `);
+                    this.spawn3DScoreSprite(`+${totalBallRuns}`, '#ec4899', 0, 3.2, 8);
+                    this.triggerCelebrationFX(finalX * 0.85, 8, finalZ * 0.85, 0xec4899);
+                    this.triggerCelebrationFX(0, 18, -58, 0xffb703);
+                    this.addWagonLine(finalX * 0.85, finalZ * 0.85, 0xec4899);
+
+                    // Batsman celebratory bat raise
+                    const sMeta = this.playerMeta['striker'];
+                    if (sMeta && sMeta.rightArmGroup && this.batMesh) {
+                        gsap.to(sMeta.rightArmGroup.rotation, { x: -2.4, duration: 0.3, yoyo: true, repeat: 1 });
+                    }
+                    this.ball.position.set(0, -5, 0);
+                }
+            });
+        } else if (runs === 4 && !isWicket && extraType !== 'wide') {
+            // Fast 2-stage boundary drive with turf bounce
+            const midBounceX = finalX * 0.42;
+            const midBounceZ = contactZ + (finalZ - contactZ) * 0.42;
+            const fielderTrigger = { fired: false };
+
+            tl.to(this.ball.position, {
+                x: midBounceX,
+                y: 0.14,
+                z: midBounceZ,
+                duration: 0.38,
+                ease: 'power1.in',
+                onStart: () => {
+                    this.triggerFielderChase(finalX, finalZ, runs);
+                    fielderTrigger.fired = true;
+                },
+                onComplete: () => {
+                    this.spawnBounceRipple(midBounceX, midBounceZ, 0xffb703);
+                }
+            });
+
+            tl.to(this.ball.position, {
+                x: finalX,
+                y: 0.25,
+                z: finalZ,
+                duration: 0.55,
+                ease: 'power1.out',
+                onComplete: () => {
+                    const headline = extraType === 'no_ball' ? `NB + FOUR! (+${totalBallRuns})` : 'FOUR!';
+                    const subline = extraType === 'no_ball'
+                        ? `BOUNDARY + NO BALL • FREE HIT NEXT`
+                        : 'CRACKING BOUNDARY • 4 RUNS';
+                    this.triggerBanner(headline, '#ffb703', subline);
+                    this.triggerLedAlert('#ffb703', `BOUNDARY FOUR!  •  +${totalBallRuns} RUNS  •  CRICKET POINTS  •  `);
+                    this.spawn3DScoreSprite(`+${totalBallRuns}`, '#ffb703', 0, 2.8, 8);
+                    this.spawnBounceRipple(finalX * 0.96, finalZ * 0.96, 0xffb703);
+                    this.triggerCelebrationFX(finalX * 0.95, 2, finalZ * 0.95, 0xffb703);
+                    this.addWagonLine(finalX, finalZ, 0xffb703);
+                    this.ball.position.set(0, -5, 0);
+                }
+            });
+        } else if (isWicket) {
+            tl.to(this.ball.position, {
+                x: 0.05,
+                y: 0.55,
+                z: 10.25,
+                duration: 0.18,
+                ease: 'power2.in',
+                onComplete: () => {
+                    this.explodeStumps();
+                    this.triggerBanner('OUT!', '#ef4444', 'WICKET!');
+                    this.triggerLedAlert('#ef4444', 'WICKET!  •  OUT!  •  STADIUM ALERT  •  ');
+                    this.spawn3DScoreSprite('WICKET!', '#ef4444', 0, 3.0, 10);
+                    this.triggerCelebrationFX(0, 2, 10.2, 0xef4444);
+
+                    // Bowler arms-up celebration
+                    const bMeta = this.playerMeta['bowler'];
+                    if (bMeta && bMeta.leftArmGroup && bMeta.rightArmGroup) {
+                        gsap.to(bMeta.leftArmGroup.rotation, { x: -2.6, z: -0.5, duration: 0.35, yoyo: true, repeat: 1 });
+                        gsap.to(bMeta.rightArmGroup.rotation, { x: -2.6, z: 0.5, duration: 0.35, yoyo: true, repeat: 1 });
+                    }
+                    this.ball.position.set(0, -5, 0);
+                }
+            });
+        } else if (extraType === 'wide') {
+            tl.to(this.ball.position, {
+                x: finalX,
+                y: 0.95,
+                z: finalZ,
+                duration: 0.3,
+                ease: 'power1.out',
+                onComplete: () => {
+                    this.triggerBanner('WIDE!', '#f59e0b', 'WIDE BALL • +1 RUN');
+                    this.triggerLedAlert('#f59e0b', 'WIDE BALL  •  +1 EXTRA RUN  •  ');
+                    this.spawn3DScoreSprite('WD +1', '#f59e0b', 1.2, 2.6, 10);
+                    this.ball.position.set(0, -5, 0);
+                }
+            });
+        } else if (runs === 0) {
+            tl.to(this.ball.position, {
+                x: finalX,
+                y: 0.95,
+                z: finalZ,
+                duration: 0.28,
+                ease: 'power1.out',
+                onComplete: () => {
+                    if (extraType === 'no_ball') {
+                        this.triggerBanner('NO BALL!', '#f97316', '+1 RUN • FREE HIT NEXT BALL');
+                        this.triggerLedAlert('#f97316', 'NO BALL!  •  FREE HIT COMING UP  •  ');
+                        this.spawn3DScoreSprite('NB +1', '#f97316', 0, 2.6, 8);
+                    } else {
+                        this.spawn3DScoreSprite('DOT • 0', '#94a3b8', 0, 2.5, 9);
+                    }
+                    this.ball.position.set(0, -5, 0);
+                }
+            });
+        } else {
+            // 1, 2, 3, or 5 runs: arc cleanly into outfield & fielder chases
+            const arcProgress = { t: 0 };
+            tl.to(arcProgress, {
+                t: 1,
+                duration: 0.72,
+                ease: 'power1.out',
+                onStart: () => {
+                    this.addWagonLine(finalX, finalZ, 0x00d4ff);
+                    this.triggerFielderChase(finalX, finalZ, runs);
+                },
+                onUpdate: () => {
+                    const pt = postShotCurve.getPoint(arcProgress.t);
+                    this.ball.position.copy(pt);
+                }
+            });
+        }
+
+        // 6. Bowler walk back
         tl.to(bowler.position, {
             x: originalBowlerPos.x,
             z: originalBowlerPos.z,
-            duration: 0.85
-        }, '-=0.2');
+            duration: 0.75
+        }, '-=0.15');
     }
 
-    spawnBounceRipple(x, z) {
+    spawnBounceRipple(x, z, colorHex = 0x00d4ff) {
         const ringGeom = new THREE.RingGeometry(0.1, 0.22, 24);
         ringGeom.rotateX(-Math.PI / 2);
         const ringMat = new THREE.MeshBasicMaterial({
-            color: 0x00d4ff,
+            color: colorHex,
             side: THREE.DoubleSide,
             transparent: true,
             opacity: 0.9
@@ -1877,6 +2270,7 @@ class CricketField3D {
         `;
 
         this.container.appendChild(banner);
+        this.activeOverlayEls.push(banner);
         gsap.fromTo(
             banner,
             { opacity: 0, scale: 0.4, xPercent: -50, yPercent: -50 },
@@ -1961,29 +2355,35 @@ class CricketField3D {
         if (nearestFielderId) {
             const fielder = this.players[nearestFielderId];
             const originalPos = { x: fielder.position.x, z: fielder.position.z };
-            const runDuration = Math.min(Math.max(minDist * 0.045, 0.45), 1.15);
+            const runDuration = Math.min(Math.max(minDist * 0.042, 0.45), 1.05);
 
             fielder.lookAt(ballX, 0, ballZ);
+            this.setPlayerRunning(nearestFielderId, true, 18);
             gsap.to(fielder.position, {
-                x: ballX * 0.92,
-                z: ballZ * 0.92,
+                x: ballX * 0.9,
+                z: ballZ * 0.9,
                 duration: runDuration,
                 ease: 'power1.out',
                 onComplete: () => {
+                    this.setPlayerRunning(nearestFielderId, false);
+                    fielder.lookAt(0, 0, 14);
                     gsap.to(this.ball.position, {
                         x: 0,
-                        y: 1.0,
+                        y: 1.05,
                         z: 14,
-                        duration: 0.55,
+                        duration: 0.5,
                         ease: 'sine.out',
                         onComplete: () => {
                             this.ball.position.set(0, -5, 0);
+                            fielder.lookAt(originalPos.x, 0, originalPos.z);
+                            this.setPlayerRunning(nearestFielderId, true, 14);
                             gsap.to(fielder.position, {
                                 x: originalPos.x,
                                 z: originalPos.z,
                                 duration: runDuration,
                                 ease: 'power1.inOut',
                                 onComplete: () => {
+                                    this.setPlayerRunning(nearestFielderId, false);
                                     fielder.lookAt(0, 0, 10);
                                 }
                             });
@@ -1994,43 +2394,83 @@ class CricketField3D {
         }
     }
 
-    triggerBatsmenRuns(runs) {
+    triggerBatsmenRuns(runs, extraType = 'none', totalBallRuns = runs) {
         const striker = this.players['striker'];
         const nonStriker = this.players['nonStriker'];
         if (!striker || !nonStriker) return;
 
-        const runCycle = (count) => {
-            if (count <= 0) return;
+        const runCount = Math.min(Math.max(runs, 0), 5);
+        if (runCount <= 0) return;
 
-            const strikerTargetZ = striker.position.z > 0 ? -9.2 : 9.2;
-            const nonStrikerTargetZ = nonStriker.position.z > 0 ? -9.2 : 9.2;
+        const tracker = this.showPitchRunTracker(runCount, extraType);
+        let completed = 0;
+
+        const runCycle = (remaining) => {
+            if (remaining <= 0) {
+                this.setPlayerRunning('striker', false);
+                this.setPlayerRunning('nonStriker', false);
+                // Face along the pitch after completing runs
+                striker.rotation.y = striker.position.z > 0 ? Math.PI : 0;
+                nonStriker.rotation.y = nonStriker.position.z > 0 ? Math.PI : 0;
+
+                const finalScoreText = extraType === 'no_ball'
+                    ? `NB + ${runCount} (+${totalBallRuns})`
+                    : (runCount === 1 ? '1 RUN' : `${runCount} RUNS`);
+                this.triggerLedAlert('#15d17a', `${finalScoreText.toUpperCase()}  •  GREAT RUNNING BETWEEN THE WICKETS  •  `);
+                if (tracker) tracker.finish();
+                return;
+            }
+
+            const strikerGoingToBowlerEnd = striker.position.z > 0;
+            const strikerTargetZ = strikerGoingToBowlerEnd ? -9.0 : 9.0;
+            const nonStrikerTargetZ = nonStriker.position.z > 0 ? -9.0 : 9.0;
+
+            // Separate running lanes on the pitch so batsmen never overlap
+            const strikerLaneX = 1.05;
+            const nonStrikerLaneX = -1.05;
+
+            striker.lookAt(strikerLaneX, 0, strikerTargetZ);
+            nonStriker.lookAt(nonStrikerLaneX, 0, nonStrikerTargetZ);
+            this.setPlayerRunning('striker', true, 18);
+            this.setPlayerRunning('nonStriker', true, 18);
+
+            let finishedCount = 0;
+            const onBothReached = () => {
+                finishedCount++;
+                if (finishedCount < 2) return;
+
+                completed++;
+                this.spawnCreasePulse(9.0, 0x15d17a);
+                this.spawnCreasePulse(-9.0, 0x15d17a);
+                this.spawn3DScoreSprite(`+${completed}`, '#15d17a', 0, 2.5, 0);
+                if (tracker) tracker.markRun(completed);
+
+                if (remaining > 1) {
+                    // Quick crease turn-around before next run
+                    runCycle(remaining - 1);
+                } else {
+                    runCycle(0);
+                }
+            };
 
             gsap.to(striker.position, {
-                x: 1.15,
+                x: strikerLaneX,
                 z: strikerTargetZ,
-                duration: 0.95,
+                duration: 0.78,
                 ease: 'power1.inOut',
-                onComplete: () => {
-                    gsap.to(striker.position, { x: 0, duration: 0.2 });
-                }
+                onComplete: onBothReached
             });
 
             gsap.to(nonStriker.position, {
-                x: -1.15,
+                x: nonStrikerLaneX,
                 z: nonStrikerTargetZ,
-                duration: 0.95,
+                duration: 0.78,
                 ease: 'power1.inOut',
-                onComplete: () => {
-                    gsap.to(nonStriker.position, {
-                        x: -1.0,
-                        duration: 0.2,
-                        onComplete: () => runCycle(count - 1)
-                    });
-                }
+                onComplete: onBothReached
             });
         };
 
-        runCycle(runs <= 3 ? runs : 0);
+        runCycle(runCount);
     }
 
     updateResponsiveFov(width, height) {
@@ -2107,14 +2547,28 @@ class CricketField3D {
             }
         }
 
-        // Subtle athletic idle breathing on players
+        // Subtle athletic idle breathing or active sprint stride on players
         Object.keys(this.playerMeta).forEach(id => {
             const meta = this.playerMeta[id];
-            if (meta && meta.bodyGroup) {
+            if (!meta) return;
+
+            if (meta.isRunning) {
+                const s = Math.sin(t * (meta.runSpeed || 16) + meta.phase);
+                const bounce = Math.abs(s) * 0.1;
+                if (meta.bodyGroup) {
+                    meta.bodyGroup.position.y = bounce;
+                    meta.bodyGroup.rotation.x = 0.18;
+                }
+                if (meta.leftLeg) meta.leftLeg.rotation.x = s * 0.82;
+                if (meta.rightLeg) meta.rightLeg.rotation.x = -s * 0.82;
+                if (meta.leftArmGroup) meta.leftArmGroup.rotation.x = -s * 0.65 - 0.35;
+                if (meta.rightArmGroup) meta.rightArmGroup.rotation.x = s * 0.65 - 0.35;
+            } else if (meta.bodyGroup) {
                 const baseY = meta.role === 'keeper' ? -0.22 : 0;
                 meta.bodyGroup.position.y = baseY + Math.sin(t * 2.4 + meta.phase) * 0.018;
             }
-            if (meta && meta.halo && (id === 'striker' || id === 'bowler')) {
+
+            if (meta.halo && (id === 'striker' || id === 'bowler')) {
                 const s = 1 + Math.sin(t * 3.5) * 0.08;
                 meta.halo.scale.set(s, s, 1);
             }

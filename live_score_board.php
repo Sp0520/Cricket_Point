@@ -1891,7 +1891,11 @@ if ($isOrganizer) {
     }
 
     function syncGully3D(ballEvent = null) {
+        if (ballEvent) {
+            state.last_ball_details = ballEvent;
+        }
         if (!gullyField3d) return;
+        const wasFirstLoad = (gullyField3d.lastBallId === null);
         const sStats = getPlayerStats(state.striker_id);
         const nsStats = getPlayerStats(state.non_striker_id);
         const bStats = getPlayerStats(state.bowler_id);
@@ -1933,7 +1937,7 @@ if ($isOrganizer) {
             last_ball_details: ballEvent
         };
         gullyField3d.updateState(data);
-        if (ballEvent && !gullyField3d.isAnimating) {
+        if (ballEvent && wasFirstLoad) {
             gullyField3d.triggerLiveBallSequence(ballEvent);
         }
     }
@@ -2131,7 +2135,18 @@ if ($isOrganizer) {
         }
 
         render(notice);
-        syncGully3D({ id: Date.now(), runs: x, extra_type: 'none', is_wicket: false, wicket_type: 'none' });
+        const legalIdx = Math.max(0, state.balls - 1);
+        syncGully3D({
+            id: Date.now(),
+            over: Math.floor(legalIdx / 6),
+            ball: (legalIdx % 6) + 1,
+            runs: x,
+            extras: 0,
+            total_runs: x,
+            extra_type: 'none',
+            is_wicket: false,
+            wicket_type: 'none'
+        });
         autoSaveState();
     }
 
@@ -2147,7 +2162,17 @@ if ($isOrganizer) {
         state.runs += 1;
         pushRecentBall('Wd', 'extra');
         render();
-        syncGully3D({ id: Date.now(), runs: 0, extra_type: 'wide', is_wicket: false, wicket_type: 'none' });
+        syncGully3D({
+            id: Date.now(),
+            over: Math.floor(state.balls / 6),
+            ball: (state.balls % 6) + 1,
+            runs: 0,
+            extras: 1,
+            total_runs: 1,
+            extra_type: 'wide',
+            is_wicket: false,
+            wicket_type: 'none'
+        });
         autoSaveState();
     }
 
@@ -2178,7 +2203,17 @@ if ($isOrganizer) {
         }
 
         render(`No Ball + ${extraBatRuns} run${extraBatRuns === 1 ? '' : 's'} (${totalBallRuns} total) — Free Hit next ball!`);
-        syncGully3D({ id: Date.now(), runs: extraBatRuns, extra_type: 'no_ball', is_wicket: false, wicket_type: 'none' });
+        syncGully3D({
+            id: Date.now(),
+            over: Math.floor(state.balls / 6),
+            ball: (state.balls % 6) + 1,
+            runs: extraBatRuns,
+            extras: 1,
+            total_runs: totalBallRuns,
+            extra_type: 'no_ball',
+            is_wicket: false,
+            wicket_type: 'none'
+        });
         autoSaveState();
     }
 
@@ -2227,7 +2262,18 @@ if ($isOrganizer) {
         }
 
         render(notice);
-        syncGully3D({ id: Date.now(), runs: 0, extra_type: 'none', is_wicket: true, wicket_type: 'bowled' });
+        const wIdx = Math.max(0, state.balls - 1);
+        syncGully3D({
+            id: Date.now(),
+            over: Math.floor(wIdx / 6),
+            ball: (wIdx % 6) + 1,
+            runs: 0,
+            extras: 0,
+            total_runs: 0,
+            extra_type: 'none',
+            is_wicket: true,
+            wicket_type: 'bowled'
+        });
         autoSaveState();
     }
 

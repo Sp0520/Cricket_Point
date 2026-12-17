@@ -140,7 +140,7 @@ try {
             'status' => $match['status'] ?? 'live',
             'innings' => $gInnings,
             'field_setup' => $match['field_setup'] ?? 'normal',
-            'last_ball_details' => null,
+            'last_ball_details' => is_array($gullyState['last_ball_details'] ?? null) ? $gullyState['last_ball_details'] : null,
             'graph_worm' => [],
             'graph_run_rate' => ['labels' => [], 'runs' => []],
             'batting_team' => [

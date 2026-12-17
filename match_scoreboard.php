@@ -840,8 +840,12 @@ main.cp-container {
                     </button>
                     <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false)">Dot</button>
                     <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(1, false)">1 Run</button>
+                    <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(2, false)">2 Runs</button>
+                    <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(3, false)">3 Runs</button>
                     <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(4, false)">FOUR</button>
                     <button class="btn btn-sm btn-outline-danger rounded-pill fw-bold" onclick="previewShot(6, false)">SIX!</button>
+                    <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(6, false, 'no_ball')">NB+6 (7)</button>
+                    <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false, 'wide')">Wide</button>
                     <button class="btn btn-sm btn-danger rounded-pill fw-bold" onclick="previewShot(0, true)">WICKET</button>
                 </div>
             </div>
@@ -1669,39 +1673,47 @@ function closeInspector() {
 
 function replayLastBall() {
     if (!field3d) return;
-    const ball = latestData?.last_ball_details || { id: Date.now(), runs: 4, extra_type: 'none', is_wicket: false, wicket_type: 'none' };
-    if (!field3d.isAnimating) {
-        field3d.triggerLiveBallSequence(ball);
-    }
+    const ball = latestData?.last_ball_details || { id: Date.now(), runs: 4, extra_type: 'none', total_runs: 4, is_wicket: false, wicket_type: 'none' };
+    field3d.triggerLiveBallSequence(ball);
 }
 
-function previewShot(runs, isWicket) {
-    if (!field3d || field3d.isAnimating) return;
+function previewShot(runs, isWicket, extraType = 'none') {
+    if (!field3d) return;
+    const extraRun = (extraType === 'wide' || extraType === 'no_ball') ? 1 : 0;
+    const totalRuns = runs + extraRun;
     const simBall = {
         id: Date.now(),
         over: 16,
         ball: 1,
         runs,
-        extra_type: 'none',
+        extras: extraRun,
+        extra_type: extraType,
+        total_runs: totalRuns,
         is_wicket: isWicket,
         wicket_type: isWicket ? 'bowled' : 'none'
     };
     field3d.triggerLiveBallSequence(simBall);
 
     if (isDemoMode) {
-        demoState.score.total_runs += runs;
+        demoState.score.total_runs += totalRuns;
         if (isWicket) demoState.score.wickets = Math.min(10, demoState.score.wickets + 1);
         demoState.next_striker.runs += runs;
-        demoState.next_striker.balls += 1;
+        if (extraType !== 'wide') demoState.next_striker.balls += 1;
+        const disp = isWicket
+            ? 'W'
+            : (extraType === 'wide'
+                ? 'Wd'
+                : (extraType === 'no_ball' ? (runs > 0 ? `Nb+${runs}` : 'Nb') : String(runs)));
         demoState.last_six_balls.shift();
         demoState.last_six_balls.push({
-            display: isWicket ? 'W' : String(runs),
-            runs,
+            display: disp,
+            runs: totalRuns,
             is_wicket: isWicket,
             strike: demoState.next_striker.name,
             bowler: demoState.bowler.name
         });
         demoState.last_ball_details = simBall;
+        field3d.lastBallId = simBall.id;
         applyMatchData(demoState);
         triggerCommentaryLog(simBall, demoState.next_striker, demoState.bowler);
     }
