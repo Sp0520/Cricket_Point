@@ -92,6 +92,7 @@ body {
     font-family: 'Outfit', sans-serif;
     background: radial-gradient(1200px 600px at 50% -10%, rgba(21, 209, 122, 0.14), transparent 60%), #060c10 !important;
     color: #eef8f3;
+    overflow-x: hidden;
 }
 
 main.cp-container {
@@ -109,10 +110,20 @@ main.cp-container {
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(21, 209, 122, 0.08);
 }
 
+.stage-viewport {
+    position: relative;
+    width: 100%;
+    height: 100%;
+}
+
 .broadcast-stage:fullscreen {
     height: 100vh !important;
     border-radius: 0 !important;
     border: none !important;
+}
+
+.broadcast-stage:fullscreen .stage-viewport {
+    height: 100vh !important;
 }
 
 #fieldContainer3d {
@@ -150,6 +161,16 @@ main.cp-container {
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
+.hud-cam-group,
+.hud-util-group {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.hud-cam-group::-webkit-scrollbar,
+.hud-util-group::-webkit-scrollbar {
+    display: none;
+}
+
 .live-dot {
     width: 8px;
     height: 8px;
@@ -177,6 +198,8 @@ main.cp-container {
     transition: all 0.2s ease;
     cursor: pointer;
     text-decoration: none;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .hud-btn:hover {
@@ -413,18 +436,225 @@ main.cp-container {
     100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
 }
 
+.score-summary-divider {
+    border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+    padding-bottom: 1rem;
+}
+
+@media (min-width: 768px) {
+    .score-summary-divider {
+        border-bottom: none;
+        padding-bottom: 0;
+        border-right: 1px solid rgba(255, 255, 255, 0.14);
+    }
+}
+
+.match-select-control {
+    width: auto;
+    min-width: 210px;
+}
+
+.stage-nav-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+}
+.stage-nav-tabs::-webkit-scrollbar {
+    display: none;
+}
+.stage-nav-tabs .nav-link {
+    white-space: nowrap;
+    flex-shrink: 0;
+}
+
+/* Tablet & Mobile Responsive Broadcast Stage */
 @media (max-width: 991px) {
     .broadcast-stage {
-        height: 540px;
+        height: auto;
+        border-radius: 18px;
     }
-    .hud-bottom-scorebug {
-        grid-template-columns: 1fr;
-        gap: 6px;
+    .stage-viewport {
+        height: clamp(360px, 48vh, 460px);
     }
     .hud-top-bar {
         top: 10px;
         left: 10px;
         right: 10px;
+        flex-wrap: nowrap;
+        gap: 8px;
+    }
+    .hud-cam-group {
+        flex: 1 1 auto;
+        min-width: 0;
+        flex-wrap: nowrap;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding: 5px 8px;
+    }
+    .hud-util-group {
+        flex-shrink: 0;
+        flex-wrap: nowrap;
+        padding: 5px 8px;
+    }
+    .hud-bottom-scorebug {
+        position: static;
+        width: 100%;
+        padding: 10px;
+        gap: 8px;
+        grid-template-columns: minmax(195px, 1fr) minmax(230px, 1.35fr) minmax(175px, 0.95fr);
+        background: rgba(7, 14, 20, 0.96);
+        border-top: 1px solid rgba(21, 209, 122, 0.22);
+        pointer-events: auto;
+    }
+    .broadcast-stage.cinema-hide .hud-cam-group,
+    .broadcast-stage.cinema-hide .player-inspector-float {
+        opacity: 0;
+        transform: translateY(-8px);
+        pointer-events: none !important;
+    }
+    .broadcast-stage.cinema-hide .hud-bottom-scorebug {
+        opacity: 1;
+        transform: none;
+        pointer-events: auto !important;
+    }
+    .broadcast-stage:fullscreen .hud-bottom-scorebug {
+        position: absolute;
+        bottom: 10px;
+        left: 10px;
+        right: 10px;
+        width: auto;
+        padding: 0;
+        background: transparent;
+        border-top: none;
+    }
+    .broadcast-stage:fullscreen.cinema-hide .hud-bottom-scorebug {
+        opacity: 0;
+        transform: translateY(16px);
+        pointer-events: none !important;
+    }
+}
+
+/* Large Phones / Small Tablets */
+@media (max-width: 767px) {
+    .match-select-control {
+        width: 100%;
+        min-width: 0;
+        flex: 1 1 100%;
+    }
+    .stage-viewport {
+        height: clamp(275px, 42vh, 340px);
+    }
+    .hud-top-bar {
+        top: 8px;
+        bottom: 8px;
+        left: 8px;
+        right: 8px;
+        flex-direction: column;
+        justify-content: space-between;
+        align-items: stretch;
+        gap: 6px;
+    }
+    .hud-cam-group {
+        flex: 0 0 auto;
+        align-self: flex-start;
+        max-width: 100%;
+        padding: 4px 7px;
+        gap: 5px;
+    }
+    .hud-util-group {
+        align-self: flex-end;
+        max-width: 100%;
+        padding: 4px 7px;
+        gap: 5px;
+    }
+    .hud-btn {
+        font-size: 0.7rem;
+        padding: 4px 9px;
+    }
+    .player-inspector-float {
+        top: 52px;
+        left: 8px;
+        width: min(240px, calc(100% - 16px));
+        padding: 10px 12px;
+    }
+    .hud-bottom-scorebug {
+        grid-template-columns: 1fr 1.25fr;
+        padding: 8px;
+        gap: 8px;
+    }
+    .hud-bottom-scorebug .scorebug-balls-panel {
+        grid-column: 1 / -1;
+    }
+    .scorebug-panel {
+        padding: 9px 11px;
+        border-radius: 13px;
+    }
+    .scorebug-digits {
+        font-size: 1.6rem;
+    }
+    .hud-player-row {
+        font-size: 0.76rem;
+        padding: 3px 5px;
+    }
+}
+
+/* Portrait Phones */
+@media (max-width: 575px) {
+    .stage-viewport {
+        height: clamp(265px, 41vh, 320px);
+    }
+    .hud-bottom-scorebug {
+        grid-template-columns: 1fr;
+        gap: 7px;
+    }
+    .scorebug-main {
+        padding: 9px 12px;
+    }
+    .scorebug-main-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .scorebug-main-bottom {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 2px;
+    }
+    .toolbar-group-box {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 6px;
+        width: 100%;
+    }
+    .toolbar-btn-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        width: 100%;
+    }
+    .toolbar-field-group {
+        width: 100%;
+        display: flex;
+    }
+    .toolbar-field-group .btn {
+        flex: 1 1 0;
+        padding-left: 6px;
+        padding-right: 6px;
+        font-size: 0.76rem;
+    }
+}
+
+/* Phone Landscape */
+@media (max-width: 950px) and (max-height: 500px) {
+    .stage-viewport {
+        height: clamp(230px, 66vh, 320px);
     }
 }
 </style>
@@ -447,9 +677,9 @@ main.cp-container {
             </div>
         </div>
 
-        <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="d-flex flex-wrap align-items-center gap-2 w-100 w-lg-auto justify-content-lg-end" style="flex: 1 1 280px;">
             <?php if (!empty($recentMatches)): ?>
-                <select class="form-select form-select-sm" style="width: auto; min-width: 210px;" onchange="if(this.value) location.href='match_scoreboard.php?match_id=' + this.value;">
+                <select class="form-select form-select-sm match-select-control" onchange="if(this.value) location.href='match_scoreboard.php?match_id=' + this.value;">
                     <?php foreach ($recentMatches as $rm): ?>
                         <option value="<?= (int)$rm['id'] ?>" <?= ((int)$rm['id'] === $match_id && !$isDemoMode) ? 'selected' : '' ?>>
                             <?= h($rm['match_name']) ?> (<?= h($rm['status'] ?? 'match') ?>)
@@ -498,92 +728,96 @@ main.cp-container {
     <?php else: ?>
     <!-- HERO 3D STADIUM & IN-GROUND SCORE/PLAYER STAGE -->
     <div class="broadcast-stage mb-3" id="broadcastStage">
-        <div id="fieldContainer3d"></div>
+        <div class="stage-viewport">
+            <div id="fieldContainer3d"></div>
 
-        <!-- Top Floating Broadcast Controls -->
-        <div class="hud-top-bar">
-            <div class="hud-pill-group">
-                <span class="small fw-bold text-white px-1"><i class="fas fa-video text-success me-1"></i>CAM</span>
-                <button class="hud-btn active" onclick="switchCamera('broadcast', this)">Broadcast</button>
-                <button class="hud-btn" onclick="switchCamera('bowler', this)">Bowler</button>
-                <button class="hud-btn" onclick="switchCamera('batsman', this)">Striker</button>
-                <button class="hud-btn" onclick="switchCamera('drone', this)">Drone</button>
-                <button class="hud-btn" onclick="switchCamera('top', this)">Top Radar</button>
-                <button class="hud-btn" onclick="switchCamera('free', this)">Free Orbit</button>
-            </div>
-
-            <div class="hud-pill-group">
-                <button class="hud-btn active" id="btnNightDay" onclick="toggleDayNight(this)" title="Toggle Stadium Night / Day">
-                    <i class="fas fa-moon me-1"></i>Night
-                </button>
-                <button class="hud-btn active" id="btnLabels" onclick="toggleGroundLabels(this)" title="Show/Hide In-Ground Player Tags">
-                    <i class="fas fa-tags me-1"></i>Players
-                </button>
-                <button class="hud-btn" id="btnCinema" onclick="toggleCinemaHud(this)" title="Hide Score Overlay">
-                    <i class="fas fa-eye-slash me-1"></i>Cinema
-                </button>
-                <button class="hud-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">
-                    <i class="fas fa-expand"></i>
-                </button>
-            </div>
-        </div>
-
-        <!-- Floating Player Inspector (appears when clicking a player in the 3D ground) -->
-        <div class="player-inspector-float" id="playerInspector">
-            <div class="d-flex justify-content-between align-items-start mb-2">
-                <div>
-                    <span class="badge bg-info text-dark" id="inspectorRole">PLAYER</span>
-                    <h6 class="fw-bold text-white mb-0 mt-1" id="inspectorName">-</h6>
+            <!-- Top Floating Broadcast Controls -->
+            <div class="hud-top-bar">
+                <div class="hud-pill-group hud-cam-group">
+                    <span class="small fw-bold text-white px-1 flex-shrink-0"><i class="fas fa-video text-success me-1"></i>CAM</span>
+                    <button class="hud-btn active" onclick="switchCamera('broadcast', this)">Broadcast</button>
+                    <button class="hud-btn" onclick="switchCamera('bowler', this)">Bowler</button>
+                    <button class="hud-btn" onclick="switchCamera('batsman', this)">Striker</button>
+                    <button class="hud-btn" onclick="switchCamera('drone', this)">Drone</button>
+                    <button class="hud-btn" onclick="switchCamera('top', this)">Top Radar</button>
+                    <button class="hud-btn" onclick="switchCamera('free', this)">Free Orbit</button>
                 </div>
-                <button class="btn btn-sm btn-link text-secondary p-0" onclick="closeInspector()"><i class="fas fa-times"></i></button>
+
+                <div class="hud-pill-group hud-util-group">
+                    <button class="hud-btn active" id="btnNightDay" onclick="toggleDayNight(this)" title="Toggle Stadium Night / Day">
+                        <i class="fas fa-moon me-1"></i>Night
+                    </button>
+                    <button class="hud-btn active" id="btnLabels" onclick="toggleGroundLabels(this)" title="Show/Hide In-Ground Player Tags">
+                        <i class="fas fa-tags me-1"></i>Players
+                    </button>
+                    <button class="hud-btn" id="btnCinema" onclick="toggleCinemaHud(this)" title="Hide Score Overlay">
+                        <i class="fas fa-eye-slash me-1"></i>Cinema
+                    </button>
+                    <button class="hud-btn" onclick="toggleFullscreen()" title="Toggle Fullscreen">
+                        <i class="fas fa-expand"></i>
+                    </button>
+                </div>
             </div>
-            <div class="small text-info fw-semibold mb-2" id="inspectorStats">On Ground</div>
-            <div class="d-flex gap-2">
-                <button class="hud-btn active flex-fill text-center" id="inspectorFocusBtn">
-                    <i class="fas fa-crosshairs me-1"></i>Zoom Player
-                </button>
-                <button class="hud-btn" onclick="switchCamera('broadcast', document.querySelector('.hud-top-bar .hud-btn'))">Reset</button>
+
+            <!-- Floating Player Inspector (appears when clicking a player in the 3D ground) -->
+            <div class="player-inspector-float" id="playerInspector">
+                <div class="d-flex justify-content-between align-items-start mb-2">
+                    <div>
+                        <span class="badge bg-info text-dark" id="inspectorRole">PLAYER</span>
+                        <h6 class="fw-bold text-white mb-0 mt-1" id="inspectorName">-</h6>
+                    </div>
+                    <button class="btn btn-sm btn-link text-secondary p-0" onclick="closeInspector()"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="small text-info fw-semibold mb-2" id="inspectorStats">On Ground</div>
+                <div class="d-flex gap-2">
+                    <button class="hud-btn active flex-fill text-center" id="inspectorFocusBtn">
+                        <i class="fas fa-crosshairs me-1"></i>Zoom Player
+                    </button>
+                    <button class="hud-btn" onclick="switchCamera('broadcast', document.querySelector('.hud-top-bar .hud-btn'))">Reset</button>
+                </div>
             </div>
         </div>
 
-        <!-- Bottom Broadcast Scorebug Overlaid on Ground -->
+        <!-- Bottom Broadcast Scorebug (Overlaid on Desktop, Docked Cleanly on Phone & Tablet) -->
         <div class="hud-bottom-scorebug">
             <!-- Team & Score Block -->
             <div class="scorebug-panel scorebug-main">
-                <div class="d-flex justify-content-between align-items-center">
+                <div class="scorebug-main-top d-flex justify-content-between align-items-center">
                     <span class="custom-stat-label" id="hudBattingTeam"><?= h($match['batting_team_name'] ?? 'BATTING TEAM') ?></span>
                     <span class="badge bg-danger" id="freeHitBadge" style="display:none;">FREE HIT</span>
                 </div>
-                <div class="d-flex align-items-baseline gap-2 my-1">
-                    <div class="scorebug-digits"><span id="hudRuns">0</span>/<span id="hudWickets">0</span></div>
-                    <div class="small fw-bold text-light">
-                        (<span id="hudOvers">0.0</span> / <?= $oversLimit ?> ov)
+                <div class="scorebug-main-bottom">
+                    <div class="d-flex align-items-baseline gap-2 my-1">
+                        <div class="scorebug-digits"><span id="hudRuns">0</span>/<span id="hudWickets">0</span></div>
+                        <div class="small fw-bold text-light">
+                            (<span id="hudOvers">0.0</span> / <?= $oversLimit ?> ov)
+                        </div>
                     </div>
-                </div>
-                <div class="d-flex flex-wrap gap-3 small">
-                    <span class="cp-muted">CRR: <strong class="text-white" id="hudCrr">0.00</strong></span>
-                    <span class="text-warning fw-semibold" id="hudTargetLine" style="display:none;"></span>
+                    <div class="d-flex flex-wrap gap-3 small">
+                        <span class="cp-muted">CRR: <strong class="text-white" id="hudCrr">0.00</strong></span>
+                        <span class="text-warning fw-semibold" id="hudTargetLine" style="display:none;"></span>
+                    </div>
                 </div>
             </div>
 
             <!-- In-Ground Active Players Block (clickable to zoom in 3D ground!) -->
             <div class="scorebug-panel">
                 <div class="hud-player-row striker" onclick="focusGroundPlayer('striker')" title="Click to focus Striker in 3D Ground">
-                    <div><span class="badge bg-warning text-dark me-1">★</span><strong class="text-white" id="hudStrikerName">-</strong></div>
-                    <div class="fw-bold text-warning" id="hudStrikerScore">0 (0)</div>
+                    <div class="text-truncate me-2"><span class="badge bg-warning text-dark me-1">★</span><strong class="text-white" id="hudStrikerName">-</strong></div>
+                    <div class="fw-bold text-warning text-nowrap" id="hudStrikerScore">0 (0)</div>
                 </div>
                 <div class="hud-player-row" onclick="focusGroundPlayer('nonStriker')" title="Click to focus Non-Striker in 3D Ground">
-                    <div><span class="badge bg-secondary me-1">NS</span><span class="text-light fw-semibold" id="hudNonStrikerName">-</span></div>
-                    <div class="text-light fw-semibold" id="hudNonStrikerScore">0 (0)</div>
+                    <div class="text-truncate me-2"><span class="badge bg-secondary me-1">NS</span><span class="text-light fw-semibold" id="hudNonStrikerName">-</span></div>
+                    <div class="text-light fw-semibold text-nowrap" id="hudNonStrikerScore">0 (0)</div>
                 </div>
                 <div class="hud-player-row bowler" onclick="focusGroundPlayer('bowler')" title="Click to focus Bowler in 3D Ground">
-                    <div><span class="badge bg-info text-dark me-1">⚡</span><strong class="text-white" id="hudBowlerName">-</strong></div>
-                    <div class="fw-bold text-info" id="hudBowlerFigures">0W • 0.0 ov</div>
+                    <div class="text-truncate me-2"><span class="badge bg-info text-dark me-1">⚡</span><strong class="text-white" id="hudBowlerName">-</strong></div>
+                    <div class="fw-bold text-info text-nowrap" id="hudBowlerFigures">0W • 0.0 ov</div>
                 </div>
             </div>
 
             <!-- Last 6 Balls Ticker Block -->
-            <div class="scorebug-panel">
+            <div class="scorebug-panel scorebug-balls-panel">
                 <div class="d-flex justify-content-between align-items-center mb-1">
                     <span class="custom-stat-label"><i class="fas fa-circle-dot text-success me-1"></i>Last 6 Balls</span>
                     <span class="small cp-muted" id="hudPartnership">P'ship: 0(0)</span>
@@ -597,22 +831,24 @@ main.cp-container {
 
     <!-- Interactive 3D Action & Field Setup Toolbar -->
     <div class="card glass-card p-3 mb-3">
-        <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
-            <div class="d-flex flex-wrap align-items-center gap-2">
+        <div class="d-flex flex-column flex-xl-row justify-content-between align-items-stretch align-items-xl-center gap-3">
+            <div class="toolbar-group-box d-flex flex-sm-row flex-wrap align-items-sm-center gap-2">
                 <span class="custom-stat-label me-1"><i class="fas fa-bolt text-warning me-1"></i>3D Replay / Shot Preview:</span>
-                <button class="btn btn-sm btn-outline-light rounded-pill px-3" onclick="replayLastBall()">
-                    <i class="fas fa-rotate-right me-1"></i>Replay Ball
-                </button>
-                <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false)">Dot</button>
-                <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(1, false)">1 Run</button>
-                <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(4, false)">FOUR</button>
-                <button class="btn btn-sm btn-outline-danger rounded-pill fw-bold" onclick="previewShot(6, false)">SIX!</button>
-                <button class="btn btn-sm btn-danger rounded-pill fw-bold" onclick="previewShot(0, true)">WICKET</button>
+                <div class="toolbar-btn-wrap d-flex flex-wrap align-items-center gap-2">
+                    <button class="btn btn-sm btn-outline-light rounded-pill px-3" onclick="replayLastBall()">
+                        <i class="fas fa-rotate-right me-1"></i>Replay Ball
+                    </button>
+                    <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false)">Dot</button>
+                    <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(1, false)">1 Run</button>
+                    <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(4, false)">FOUR</button>
+                    <button class="btn btn-sm btn-outline-danger rounded-pill fw-bold" onclick="previewShot(6, false)">SIX!</button>
+                    <button class="btn btn-sm btn-danger rounded-pill fw-bold" onclick="previewShot(0, true)">WICKET</button>
+                </div>
             </div>
 
-            <div class="d-flex flex-wrap align-items-center gap-2">
+            <div class="toolbar-group-box d-flex flex-sm-row flex-wrap align-items-sm-center gap-2">
                 <span class="custom-stat-label me-1"><i class="fas fa-chess-board text-info me-1"></i>Field Placement:</span>
-                <div class="btn-group btn-group-sm" role="group">
+                <div class="btn-group btn-group-sm toolbar-field-group" role="group">
                     <button class="btn btn-outline-success active" onclick="setPreviewField('normal', this)">Normal</button>
                     <button class="btn btn-outline-success" onclick="setPreviewField('powerplay', this)">Powerplay</button>
                     <button class="btn btn-outline-success" onclick="setPreviewField('defensive', this)">Defensive</button>
@@ -629,9 +865,9 @@ main.cp-container {
             <div class="row g-3">
                 <!-- Main Score Summary Card -->
                 <div class="col-12">
-                    <div class="card glass-card p-4">
-                        <div class="row align-items-center">
-                            <div class="col-12 col-md-6 mb-3 mb-md-0 border-end border-secondary border-opacity-50">
+                    <div class="card glass-card p-3 p-md-4">
+                        <div class="row align-items-center g-3">
+                            <div class="col-12 col-md-6 score-summary-divider">
                                 <span class="custom-stat-label">Batting Team</span>
                                 <h3 class="fw-bold text-white mb-2" id="battingTeamName">-</h3>
                                 <div class="d-flex align-items-baseline gap-2">
@@ -733,7 +969,7 @@ main.cp-container {
                 <div class="col-12">
                     <div class="card glass-card p-3">
                         <nav>
-                            <div class="nav nav-tabs border-bottom border-secondary border-opacity-25" id="nav-tab" role="tablist">
+                            <div class="nav nav-tabs stage-nav-tabs border-bottom border-secondary border-opacity-25" id="nav-tab" role="tablist">
                                 <button class="nav-link active" id="nav-comm-tab" data-bs-toggle="tab" data-bs-target="#nav-comm" type="button" role="tab">
                                     <i class="fas fa-comment-alt me-1"></i> Live Commentary
                                 </button>
@@ -774,20 +1010,20 @@ main.cp-container {
         <div class="col-12 col-xl-4">
             <div class="row g-3">
                 <!-- 2D Tactical Radar -->
-                <div class="col-12">
-                    <div class="card glass-card p-3">
+                <div class="col-12 col-md-6 col-xl-12">
+                    <div class="card glass-card p-3 h-100">
                         <div class="d-flex justify-content-between align-items-center mb-2">
                             <h6 class="fw-bold mb-0 text-white"><i class="fas fa-radar text-success me-1"></i> Ground Field Radar</h6>
                             <span class="small cp-muted">Click dot to zoom in 3D</span>
                         </div>
-                        <div class="d-flex justify-content-center">
-                            <canvas id="groundRadarCanvas" width="280" height="280" style="max-width: 100%; border-radius: 50%; cursor: pointer;"></canvas>
+                        <div class="d-flex justify-content-center align-items-center">
+                            <canvas id="groundRadarCanvas" width="280" height="280" style="width: min(280px, 100%); height: auto; aspect-ratio: 1 / 1; border-radius: 50%; cursor: pointer;"></canvas>
                         </div>
                     </div>
                 </div>
 
                 <!-- Lineups Accordion -->
-                <div class="col-12">
+                <div class="col-12 col-md-6 col-xl-12">
                     <div class="card glass-card p-3">
                         <div class="accordion" id="lineupAccordion">
                             <div class="accordion-item">
@@ -1380,12 +1616,29 @@ function toggleCinemaHud(btn) {
 
 function toggleFullscreen() {
     const stage = document.getElementById('broadcastStage');
-    if (!document.fullscreenElement) {
-        stage.requestFullscreen?.();
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (!fsEl) {
+        if (stage.requestFullscreen) {
+            stage.requestFullscreen();
+        } else if (stage.webkitRequestFullscreen) {
+            stage.webkitRequestFullscreen();
+        }
     } else {
-        document.exitFullscreen?.();
+        if (document.exitFullscreen) {
+            document.exitFullscreen();
+        } else if (document.webkitExitFullscreen) {
+            document.webkitExitFullscreen();
+        }
     }
 }
+
+['fullscreenchange', 'webkitfullscreenchange'].forEach(evt => {
+    document.addEventListener(evt, () => {
+        setTimeout(() => {
+            if (field3d) field3d.onResize();
+        }, 120);
+    });
+});
 
 function focusGroundPlayer(id) {
     if (field3d) {

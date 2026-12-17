@@ -183,6 +183,7 @@ class CricketField3D {
 
         // Camera
         this.camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 600);
+        this.updateResponsiveFov(width, height);
 
         // High-Graphics WebGL Renderer
         this.renderer = new THREE.WebGLRenderer({
@@ -233,6 +234,7 @@ class CricketField3D {
         this.setCameraView('broadcast', true);
 
         // Resize observer & window resize
+        this.updateLabelDensity(width);
         this._resizeHandler = this.onResize.bind(this);
         window.addEventListener('resize', this._resizeHandler);
         if (typeof ResizeObserver !== 'undefined') {
@@ -1341,6 +1343,7 @@ class CricketField3D {
             statSpan,
             group
         };
+        this.updateLabelDensity(this.container.clientWidth || 640);
     }
 
     selectPlayer(id) {
@@ -2030,12 +2033,50 @@ class CricketField3D {
         runCycle(runs <= 3 ? runs : 0);
     }
 
+    updateResponsiveFov(width, height) {
+        if (!this.camera) return;
+        const aspect = Math.max(width / Math.max(height, 1), 0.5);
+        const baseFov = 44;
+        const targetAspect = 1.35;
+        if (aspect < targetAspect) {
+            const baseHalfRad = THREE.MathUtils.degToRad(baseFov / 2);
+            const adjustedHalfRad = Math.atan(Math.tan(baseHalfRad) * (targetAspect / aspect));
+            this.camera.fov = Math.min(68, THREE.MathUtils.radToDeg(adjustedHalfRad * 2));
+        } else {
+            this.camera.fov = baseFov;
+        }
+        this.camera.aspect = aspect;
+        this.camera.updateProjectionMatrix();
+    }
+
+    updateLabelDensity(width) {
+        if (!this.playerLabels) return;
+        const isCompact = width < 640;
+        const isUltraCompact = width < 480;
+        Object.keys(this.playerLabels).forEach(id => {
+            const labelObj = this.playerLabels[id];
+            if (!labelObj || !labelObj.element) return;
+            const el = labelObj.element;
+            const isKeyRole = (id === 'striker' || id === 'nonStriker' || id === 'bowler' || id === 'keeper');
+            el.style.fontSize = this.options.isMini ? '9px' : (isCompact ? '9.5px' : '11px');
+            el.style.padding = this.options.isMini ? '2px 7px' : (isCompact ? '2px 6px' : '3px 9px');
+            el.style.gap = isCompact ? '3px' : '5px';
+            if (labelObj.tagSpan) {
+                labelObj.tagSpan.style.fontSize = this.options.isMini ? '8px' : (isCompact ? '8px' : '9px');
+                labelObj.tagSpan.style.padding = isCompact ? '1px 4px' : '1px 5px';
+            }
+            if (labelObj.nameSpan) {
+                labelObj.nameSpan.style.display = (isUltraCompact && !isKeyRole) ? 'none' : 'inline';
+            }
+        });
+    }
+
     onResize() {
         if (!this.container || !this.renderer || !this.camera) return;
         const width = this.container.clientWidth || 400;
         const height = this.container.clientHeight || 300;
-        this.camera.aspect = width / height;
-        this.camera.updateProjectionMatrix();
+        this.updateResponsiveFov(width, height);
+        this.updateLabelDensity(width);
         this.renderer.setSize(width, height);
     }
 
