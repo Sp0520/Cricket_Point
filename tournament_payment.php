@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/access.php';
 
 require_login();
 
@@ -19,7 +20,8 @@ $success = false;
 
 // Fetch registration details
 $st = $pdo->prepare('
-    SELECT r.*, t.tournament_name, t.entry_fees, p.full_name AS player_name, tm.team_name AS team_name
+    SELECT r.*, t.tournament_name, t.entry_fees, t.owner_user_id AS tournament_owner_id,
+           p.full_name AS player_name, tm.team_name AS team_name, tm.created_by_player_id AS team_captain_id
     FROM tournament_registrations r
     JOIN tournaments t ON t.id = r.tournament_id
     LEFT JOIN players p ON p.id = r.player_id
@@ -35,6 +37,18 @@ if (!$reg) {
     exit;
 }
 
+// Verify ownership: only admin, tournament owner, registered player, or team captain can pay.
+$u = current_user();
+$userPlayerId = isset($u['player_id']) ? (int)$u['player_id'] : 0;
+$canPay = is_admin_user()
+    || (is_organizer_user() && (int)($reg['tournament_owner_id'] ?? 0) === (int)($u['id'] ?? 0))
+    || ($reg['registrant_type'] === 'player' && $userPlayerId > 0 && (int)($reg['player_id'] ?? 0) === $userPlayerId)
+    || ($reg['registrant_type'] === 'team' && $userPlayerId > 0 && (int)($reg['team_captain_id'] ?? 0) === $userPlayerId);
+if (!$canPay) {
+    http_response_code(403);
+    exit('Access Denied: You do not have permission to pay for this registration.');
+}
+
 // Redirect if already paid
 if ($reg['payment_status'] === 'paid' || $reg['status'] === 'approved') {
     header('Location: player_dashboard.php?msg=registered');
@@ -44,6 +58,9 @@ if ($reg['payment_status'] === 'paid' || $reg['status'] === 'approved') {
 $entryFee = (float)($reg['entry_fees'] ?? 0.00);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf_token()) {
+        $err = 'Security token expired. Please refresh and try again.';
+    } else {
     $method = trim((string)($_POST['payment_method'] ?? ''));
     if (!in_array($method, ['upi', 'card', 'netbanking'], true)) {
         $err = 'Please select a valid payment method.';
@@ -89,6 +106,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $processing = false;
             }
         }
+    }
     }
 }
 
@@ -201,6 +219,7 @@ require_once __DIR__ . '/header.php';
           <!-- Checkout Form Column -->
           <div class="col-md-7 order-md-1">
             <form method="post" id="checkoutForm">
+              <?= csrf_field() ?>
               <h5 class="fw-bold mb-3">Select Payment Method</h5>
               
               <!-- Payment Method Radio Toggle -->

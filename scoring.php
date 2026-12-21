@@ -1,26 +1,13 @@
 <?php
 declare(strict_types=1);
 
-function calc_points(array $s): int
-{
-    $runs = (int)($s['runs'] ?? 0);
-    $fours = (int)($s['fours'] ?? 0);
-    $sixes = (int)($s['sixes'] ?? 0);
-    $wickets = (int)($s['wickets'] ?? 0);
-    $catches = (int)($s['catches'] ?? 0);
-    $runouts = (int)($s['runouts'] ?? 0);
-    $stumpings = (int)($s['stumpings'] ?? 0);
-    $maiden_overs = (int)($s['maiden_overs'] ?? 0);
+require_once __DIR__ . '/points_rules.php';
 
-    return
-        ($runs * 1) +
-        ($fours * 4) +
-        ($sixes * 8) +
-        ($wickets * 10) +
-        ($catches * 6) +
-        ($runouts * 6) +
-        ($stumpings * 8) +
-        ($maiden_overs * 12);
+function calc_points(array $s, ?int $tournamentId = null): int
+{
+    $rulesCfg = cp_get_scoring_rules($tournamentId);
+    $bd = cp_calculate_points_breakdown($s, $rulesCfg['rules']);
+    return (int)$bd['total_pts'];
 }
 
 function clamp_nonneg_int($v): int
@@ -129,6 +116,10 @@ function sync_gully_state_to_stats(PDO $pdo, int $matchId, array $state): ?array
                     'fours' => $fours,
                     'sixes' => $sixes,
                     'wickets' => $wickets,
+                    'balls_faced' => $ballsFaced,
+                    'balls_bowled' => $ballsBowled,
+                    'runs_conceded' => $runsConceded,
+                    'is_out' => $isOut === 1,
                 ]);
 
                 $upsertSt->execute([

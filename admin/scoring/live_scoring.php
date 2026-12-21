@@ -21,6 +21,10 @@ $match = get_match_details($match_id);
 if (!$match) {
     die("Match not found");
 }
+if (!can_access_match_row($match)) {
+    http_response_code(403);
+    die("Access Denied: You do not own this match.");
+}
 
 $battingTeamId = (int)$match['batting_team_id'];
 $bowlingTeamId = (int)$match['bowling_team_id'];
@@ -113,6 +117,12 @@ require_once __DIR__ . '/../../header.php';
                     <a href="../../live_score_board.php" class="btn btn-sm btn-secondary w-100">
                         <i class="fas fa-eye"></i> View Scoreboard
                     </a>
+                    <div id="syncStatusBadge" class="mt-2 small text-center py-1 rounded bg-success bg-opacity-10 text-success border border-success border-opacity-25">
+                        <i class="fas fa-wifi me-1"></i> Online · Ready
+                    </div>
+                    <div class="small cp-muted text-center mt-2">
+                        Shortcuts: <code>0-6</code> runs · <code>W</code> wicket · <code>U</code> undo
+                    </div>
                 </div>
             </div>
         </div>
@@ -439,7 +449,71 @@ document.addEventListener('DOMContentLoaded', function() {
         const fielderRequired = ['caught', 'stumped', 'run_out'].includes(this.value);
         fielderDiv.style.display = fielderRequired ? 'block' : 'none';
     });
+
+    // Update online/offline sync badge
+    const updateSyncBadge = (pending, online) => {
+        const badge = document.getElementById('syncStatusBadge');
+        if (!badge) return;
+        if (!online) {
+            badge.className = 'mt-2 small text-center py-1 rounded bg-warning bg-opacity-10 text-warning border border-warning border-opacity-25';
+            badge.innerHTML = `<i class="fas fa-plane me-1"></i> Offline · ${pending} queued`;
+        } else if (pending > 0) {
+            badge.className = 'mt-2 small text-center py-1 rounded bg-info bg-opacity-10 text-info border border-info border-opacity-25';
+            badge.innerHTML = `<i class="fas fa-sync fa-spin me-1"></i> Syncing ${pending} ball(s)...`;
+        } else {
+            badge.className = 'mt-2 small text-center py-1 rounded bg-success bg-opacity-10 text-success border border-success border-opacity-25';
+            badge.innerHTML = '<i class="fas fa-wifi me-1"></i> Online · Synced';
+        }
+    };
+    window.addEventListener('cp-queue-change', (e) => updateSyncBadge(e.detail.pending, e.detail.online));
+    window.addEventListener('cp-queue-synced', (e) => {
+        showMessage(`Synced ${e.detail.synced} queued ball(s)!`);
+        updateSyncBadge(e.detail.remaining, navigator.onLine);
+        refreshScoreboard();
+    });
+    if (window.CPOfflineQueue) {
+        updateSyncBadge(window.CPOfflineQueue.pendingCount(), navigator.onLine);
+        window.CPOfflineQueue.flush(window.CP_CSRF_TOKEN || '');
+    }
+
+    // Fast scorer keyboard shortcuts (ignored when typing in inputs/selects)
+    document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (['input', 'select', 'textarea'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+        if (['0', '1', '2', '3', '4', '6'].includes(e.key)) {
+            recordBall(parseInt(e.key, 10));
+        } else if (e.key.toLowerCase() === 'w') {
+            recordWicket();
+        } else if (e.key.toLowerCase() === 'u') {
+            undoLastBall();
+        } else if (e.key.toLowerCase() === 'r') {
+            refreshScoreboard();
+        }
+    });
 });
+
+const CP_API_BASE = '../../api';
+
+function postBallEntry(formData, onSuccess) {
+    const token = window.CP_CSRF_TOKEN || '';
+    const runner = window.CPOfflineQueue
+        ? window.CPOfflineQueue.post(`${CP_API_BASE}/ball_entry.php`, formData, token)
+        : fetch(`${CP_API_BASE}/ball_entry.php`, {
+            method: 'POST',
+            body: formData,
+            headers: token ? { 'X-CSRF-Token': token } : {}
+        }).then(r => r.json());
+
+    runner
+        .then(data => {
+            if (data.success) {
+                if (typeof onSuccess === 'function') onSuccess(data);
+            } else {
+                showError(data.error || 'Action failed');
+            }
+        })
+        .catch(() => showError('Network error'));
+}
 
 function recordBall(runs, extraType = 'none') {
     const striker = document.getElementById('striker').value;
@@ -462,17 +536,10 @@ function recordBall(runs, extraType = 'none') {
     formData.append('extra_type', extraType);
     formData.append('extra_runs', extraType !== 'none' ? (runs || 1) : 0);
 
-    fetch('/api/ball_entry.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showMessage('Ball recorded!');
-                refreshScoreboard();
-            } else {
-                showError(data.error);
-            }
-        })
-        .catch(e => showError('Network error'));
+    postBallEntry(formData, (data) => {
+        showMessage(data.queued ? data.message : 'Ball recorded!');
+        if (!data.queued) refreshScoreboard();
+    });
 }
 
 function recordWicket() {
@@ -503,18 +570,11 @@ function submitWicket() {
     formData.append('fielder_id', fielder);
     formData.append('extra_runs', extraRuns);
 
-    fetch('/api/ball_entry.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                wicketModal.hide();
-                showMessage('Wicket recorded!');
-                refreshScoreboard();
-            } else {
-                showError(data.error);
-            }
-        })
-        .catch(e => showError('Network error'));
+    postBallEntry(formData, (data) => {
+        wicketModal.hide();
+        showMessage(data.queued ? data.message : 'Wicket recorded!');
+        if (!data.queued) refreshScoreboard();
+    });
 }
 
 function undoLastBall() {
@@ -525,17 +585,10 @@ function undoLastBall() {
     formData.append('match_id', matchId);
     formData.append('innings', innings);
 
-    fetch('/api/ball_entry.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showMessage('Ball undone!');
-                refreshScoreboard();
-            } else {
-                showError(data.error);
-            }
-        })
-        .catch(e => showError('Network error'));
+    postBallEntry(formData, (data) => {
+        showMessage(data.queued ? data.message : 'Ball undone!');
+        if (!data.queued) refreshScoreboard();
+    });
 }
 
 function endOver() {
@@ -544,17 +597,10 @@ function endOver() {
     formData.append('match_id', matchId);
     formData.append('innings', innings);
 
-    fetch('/api/ball_entry.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showMessage('Over ended!');
-                refreshScoreboard();
-            } else {
-                showError(data.error);
-            }
-        })
-        .catch(e => showError('Network error'));
+    postBallEntry(formData, (data) => {
+        showMessage(data.queued ? data.message : 'Over ended!');
+        if (!data.queued) refreshScoreboard();
+    });
 }
 
 function endInnings() {
@@ -565,21 +611,14 @@ function endInnings() {
     formData.append('match_id', matchId);
     formData.append('innings', innings);
 
-    fetch('/api/ball_entry.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showMessage('Innings ended!');
-                location.href = `setup.php?match_id=${matchId}&innings=2`;
-            } else {
-                showError(data.error);
-            }
-        })
-        .catch(e => showError('Network error'));
+    postBallEntry(formData, () => {
+        showMessage('Innings ended!');
+        location.href = `setup.php?match_id=${matchId}&innings=2`;
+    });
 }
 
 function refreshScoreboard() {
-    fetch(`/api/match_state.php?match_id=${matchId}&innings=${innings}`)
+    fetch(`${CP_API_BASE}/match_state.php?match_id=${matchId}&innings=${innings}`)
         .then(r => r.json())
         .then(data => {
             if (data.error) {
@@ -651,17 +690,10 @@ function changeFieldSetup(setup) {
     formData.append('innings', innings);
     formData.append('field_setup', setup);
 
-    fetch('/api/ball_entry.php', { method: 'POST', body: formData })
-        .then(r => r.json())
-        .then(data => {
-            if (data.success) {
-                showMessage('Field setup updated to ' + setup);
-                refreshScoreboard();
-            } else {
-                showError(data.error);
-            }
-        })
-        .catch(e => showError('Network error'));
+    postBallEntry(formData, () => {
+        showMessage('Field setup updated to ' + setup);
+        refreshScoreboard();
+    });
 }
 
 function updateActivityLog(data) {
@@ -702,5 +734,6 @@ function h(str) {
     return div.innerHTML;
 }
 </script>
+<script src="../../js/offline_queue.js"></script>
 
 <?php require_once __DIR__ . '/../../footer.php'; ?>

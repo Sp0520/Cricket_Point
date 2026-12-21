@@ -6,7 +6,7 @@ require_once __DIR__ . '/config.php';
 function ensure_upload_dirs(): void
 {
     if (!is_dir(UPLOAD_DIR_PLAYERS)) {
-        mkdir(UPLOAD_DIR_PLAYERS, 0777, true);
+        mkdir(UPLOAD_DIR_PLAYERS, 0755, true);
     }
 }
 
@@ -33,14 +33,41 @@ function save_player_photo(array $file): ?string
     }
 
     $ext = strtolower(pathinfo($orig, PATHINFO_EXTENSION));
+    $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+    if (!in_array($ext, $allowedExts, true)) {
+        return null;
+    }
 
-    if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true)) {
+    // Verify actual file content is a supported image, not just its extension.
+    $allowedMimes = [
+        'image/jpeg' => 'jpg',
+        'image/png' => 'png',
+        'image/webp' => 'webp',
+    ];
+    $detectedMime = '';
+    if (function_exists('finfo_open')) {
+        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+        if ($finfo !== false) {
+            $mime = finfo_file($finfo, $tmp);
+            if (is_string($mime)) {
+                $detectedMime = $mime;
+            }
+            finfo_close($finfo);
+        }
+    }
+    if ($detectedMime === '') {
+        $imgInfo = @getimagesize($tmp);
+        if (is_array($imgInfo) && isset($imgInfo['mime'])) {
+            $detectedMime = (string)$imgInfo['mime'];
+        }
+    }
+    if (!isset($allowedMimes[$detectedMime])) {
         return null;
     }
 
     ensure_upload_dirs();
 
-    $name = bin2hex(random_bytes(12)) . '.' . ($ext === 'jpeg' ? 'jpg' : $ext);
+    $name = bin2hex(random_bytes(12)) . '.' . $allowedMimes[$detectedMime];
 
     $dest = UPLOAD_DIR_PLAYERS . '/' . $name;
 

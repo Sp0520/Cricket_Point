@@ -12,13 +12,14 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
   <head>
     <title>Cricket Points System</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="csrf-token" content="<?= h(csrf_token()) ?>">
     
     <!-- PWA Manifest & Meta Tags -->
-    <link rel="manifest" href="manifest.json">
+    <link rel="manifest" href="<?= h(url_for('manifest.json')) ?>">
     <meta name="theme-color" content="#0b1114">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <link rel="apple-touch-icon" href="uploads/logo_512.png">
+    <link rel="apple-touch-icon" href="<?= h(url_for('uploads/logo_512.png')) ?>">
 
     <!-- Bootstrap & FontAwesome -->
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
@@ -27,11 +28,12 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
     <!-- Your Custom CSS -->
     <link rel="stylesheet" href="<?= h(url_for('style.css')) ?>">
     
-    <!-- Register Service Worker -->
+    <!-- Register Service Worker & expose CSRF token -->
     <script>
+      window.CP_CSRF_TOKEN = <?= json_encode(csrf_token()) ?>;
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-          navigator.serviceWorker.register('sw.js')
+          navigator.serviceWorker.register('<?= h(url_for('sw.js')) ?>')
             .then(reg => console.log('Service Worker registered successfully.', reg))
             .catch(err => console.log('Service Worker registration failed.', err));
         });
@@ -49,8 +51,10 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
           <ul class="navbar-nav me-auto mb-2 mb-lg-0">
             <li class="nav-item"><a class="nav-link text-info fw-semibold" href="<?= h(url_for('match_scoreboard.php')) ?>"><i class="fas fa-vr-cardboard me-1"></i>3D Scoreboard</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('leaderboard.php')) ?>">Leaderboard</a></li>
+            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('points_table.php')) ?>">Points Table</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('matches.php')) ?>">Matches</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('mom.php')) ?>">Man of the Match</a></li>
+            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('points_system.php')) ?>">Points Rules</a></li>
             <?php if ($isAdmin): ?>
               <li class="nav-item"><a class="nav-link" href="<?= h(url_for('admin.php')) ?>">Admin</a></li>
             <?php endif; ?>

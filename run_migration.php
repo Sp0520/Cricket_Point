@@ -5,6 +5,12 @@
  */
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/auth.php';
+
+if (PHP_SAPI !== 'cli') {
+    require_admin();
+    header('Content-Type: text/plain; charset=utf-8');
+}
 
 function strip_sql_comments(string $sql): string
 {
@@ -124,6 +130,7 @@ $migrations = [
     'upgrade_20260401_live_scoring.sql',
     'upgrade_20260402_user_phone.sql',
     'upgrade_20260714_payments.sql',
+    'upgrade_20261221_full_upgrade.sql',
 ];
 
 echo "Running database migrations...\n";

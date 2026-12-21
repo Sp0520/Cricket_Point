@@ -18,6 +18,9 @@ $processing = false;
 $success = false;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    if (!verify_csrf_token()) {
+        $err = 'Security token expired. Please refresh and try again.';
+    } else {
     $method = trim((string)($_POST['payment_method'] ?? ''));
     if (!in_array($method, ['upi', 'card', 'netbanking'], true)) {
         $err = 'Please select a valid payment method.';
@@ -54,6 +57,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $processing = false;
             }
         }
+    }
     }
 }
 
@@ -156,6 +160,7 @@ require_once __DIR__ . '/header.php';
           <!-- Checkout Form Column -->
           <div class="col-md-7 order-md-1">
             <form method="post" id="checkoutForm">
+              <?= csrf_field() ?>
               <h5 class="fw-bold mb-3">Select Payment Method</h5>
               
               <!-- Payment Method Radio Toggle -->

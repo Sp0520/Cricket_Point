@@ -232,7 +232,12 @@ function record_ball(
     int $extra_runs = 0,
     bool $is_wicket = false,
     string $wicket_type = 'none',
-    ?int $fielder_id = null
+    ?int $fielder_id = null,
+    ?float $shot_angle = null,
+    ?float $shot_distance = null,
+    ?float $pitch_x = null,
+    ?float $pitch_y = null,
+    ?string $commentary = null
 ): ?int
 {
     $is_legal = 1;
@@ -242,62 +247,116 @@ function record_ball(
         $is_legal = ($extra_type === 'bye' || $extra_type === 'leg_bye') ? 1 : 0;
     }
 
-    $st = db()->prepare("
-        INSERT INTO ball_by_ball (
-            match_id, innings, over_number, ball_number,
-            bowler_id, striker_id, non_striker_id,
-            runs_off_bat, extras, extra_type,
-            is_wicket, wicket_type, fielder_id,
-            total_runs, is_legal
-        ) VALUES (
-            :match_id, :innings, :over_number, :ball_number,
-            :bowler_id, :striker_id, :non_striker_id,
-            :runs_off_bat, :extra_runs, :extra_type,
-            :is_wicket, :wicket_type, :fielder_id,
-            :total_runs, :is_legal
-        )
-    ");
+    $pdo = db();
+    $hasSpatial = has_table_column($pdo, 'ball_by_ball', 'shot_angle');
 
-    $st->execute([
-        ':match_id' => $match_id,
-        ':innings' => $innings,
-        ':over_number' => $over_number,
-        ':ball_number' => $ball_number,
-        ':bowler_id' => $bowler_id,
-        ':striker_id' => $striker_id,
-        ':non_striker_id' => $non_striker_id,
-        ':runs_off_bat' => $runs_off_bat,
-        ':extra_runs' => $extra_runs,
-        ':extra_type' => $extra_type,
-        ':is_wicket' => $is_wicket ? 1 : 0,
-        ':wicket_type' => $wicket_type,
-        ':fielder_id' => $fielder_id,
-        ':total_runs' => $total_runs,
-        ':is_legal' => $is_legal
-    ]);
+    if ($hasSpatial) {
+        $st = $pdo->prepare("
+            INSERT INTO ball_by_ball (
+                match_id, innings, over_number, ball_number,
+                bowler_id, striker_id, non_striker_id,
+                runs_off_bat, extras, extra_type,
+                is_wicket, wicket_type, fielder_id,
+                total_runs, is_legal,
+                shot_angle, shot_distance, pitch_x, pitch_y, commentary
+            ) VALUES (
+                :match_id, :innings, :over_number, :ball_number,
+                :bowler_id, :striker_id, :non_striker_id,
+                :runs_off_bat, :extra_runs, :extra_type,
+                :is_wicket, :wicket_type, :fielder_id,
+                :total_runs, :is_legal,
+                :shot_angle, :shot_distance, :pitch_x, :pitch_y, :commentary
+            )
+        ");
+        $st->execute([
+            ':match_id' => $match_id,
+            ':innings' => $innings,
+            ':over_number' => $over_number,
+            ':ball_number' => $ball_number,
+            ':bowler_id' => $bowler_id,
+            ':striker_id' => $striker_id,
+            ':non_striker_id' => $non_striker_id,
+            ':runs_off_bat' => $runs_off_bat,
+            ':extra_runs' => $extra_runs,
+            ':extra_type' => $extra_type,
+            ':is_wicket' => $is_wicket ? 1 : 0,
+            ':wicket_type' => $wicket_type,
+            ':fielder_id' => $fielder_id,
+            ':total_runs' => $total_runs,
+            ':is_legal' => $is_legal,
+            ':shot_angle' => $shot_angle,
+            ':shot_distance' => $shot_distance,
+            ':pitch_x' => $pitch_x,
+            ':pitch_y' => $pitch_y,
+            ':commentary' => $commentary,
+        ]);
+    } else {
+        $st = $pdo->prepare("
+            INSERT INTO ball_by_ball (
+                match_id, innings, over_number, ball_number,
+                bowler_id, striker_id, non_striker_id,
+                runs_off_bat, extras, extra_type,
+                is_wicket, wicket_type, fielder_id,
+                total_runs, is_legal
+            ) VALUES (
+                :match_id, :innings, :over_number, :ball_number,
+                :bowler_id, :striker_id, :non_striker_id,
+                :runs_off_bat, :extra_runs, :extra_type,
+                :is_wicket, :wicket_type, :fielder_id,
+                :total_runs, :is_legal
+            )
+        ");
+        $st->execute([
+            ':match_id' => $match_id,
+            ':innings' => $innings,
+            ':over_number' => $over_number,
+            ':ball_number' => $ball_number,
+            ':bowler_id' => $bowler_id,
+            ':striker_id' => $striker_id,
+            ':non_striker_id' => $non_striker_id,
+            ':runs_off_bat' => $runs_off_bat,
+            ':extra_runs' => $extra_runs,
+            ':extra_type' => $extra_type,
+            ':is_wicket' => $is_wicket ? 1 : 0,
+            ':wicket_type' => $wicket_type,
+            ':fielder_id' => $fielder_id,
+            ':total_runs' => $total_runs,
+            ':is_legal' => $is_legal,
+        ]);
+    }
 
-    return db()->lastInsertId() ? (int)db()->lastInsertId() : null;
+    return $pdo->lastInsertId() ? (int)$pdo->lastInsertId() : null;
+}
+
+function has_table_column(PDO $pdo, string $table, string $column): bool
+{
+    static $cache = [];
+    $key = $table . '.' . $column;
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $st = $pdo->query("SHOW COLUMNS FROM `{$table}` LIKE " . $pdo->quote($column));
+        $cache[$key] = ($st && $st->rowCount() > 0);
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
 }
 
 function get_next_ball_position(int $match_id, int $innings): array
 {
+    // Count only legal deliveries to avoid nested MAX() SQL error in MySQL.
     $st = db()->prepare("
-        SELECT 
-            COALESCE(MAX(over_number), 0) as over_number,
-            COALESCE(MAX(CASE WHEN over_number = MAX(over_number) THEN ball_number ELSE 0 END), 0) as ball_number
+        SELECT COUNT(*) AS legal_balls
         FROM ball_by_ball
-        WHERE match_id = :match_id AND innings = :innings
+        WHERE match_id = :match_id AND innings = :innings AND is_legal = 1
     ");
     $st->execute([':match_id' => $match_id, ':innings' => $innings]);
-    $result = $st->fetch() ?: ['over_number' => 0, 'ball_number' => 0];
+    $legalBalls = (int)($st->fetchColumn() ?: 0);
 
-    $over = (int)$result['over_number'];
-    $ball = (int)$result['ball_number'];
-
-    if ($ball >= 6) {
-        $over++;
-        $ball = 0;
-    }
-
-    return ['over_number' => $over, 'ball_number' => $ball + 1];
+    return [
+        'over_number' => intdiv($legalBalls, 6),
+        'ball_number' => ($legalBalls % 6) + 1,
+    ];
 }

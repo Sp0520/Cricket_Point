@@ -693,6 +693,18 @@ main.cp-container {
                     <a href="?match_id=<?= $match_id ?>&innings=1" class="btn <?= $innings === 1 ? 'btn-success' : 'btn-outline-secondary text-light' ?>">Inn 1</a>
                     <a href="?match_id=<?= $match_id ?>&innings=2" class="btn <?= $innings === 2 ? 'btn-success' : 'btn-outline-secondary text-light' ?>">Inn 2</a>
                 </div>
+                <a href="wagon_wheel.php?match_id=<?= $match_id ?>&innings=<?= $innings ?>" class="btn btn-sm btn-outline-warning" title="Wagon Wheel & Pitch Map">
+                    <i class="fas fa-crosshairs me-1"></i>Wheel
+                </a>
+                <a href="obs_overlay.php?match_id=<?= $match_id ?>&innings=<?= $innings ?>" target="_blank" class="btn btn-sm btn-outline-light" title="Transparent OBS/YouTube Stream Overlay">
+                    <i class="fas fa-broadcast-tower me-1"></i>OBS
+                </a>
+                <a href="share_card.php?match_id=<?= $match_id ?>" class="btn btn-sm btn-outline-success" title="Download Shareable Match Card PNG">
+                    <i class="fas fa-share-alt me-1"></i>Share
+                </a>
+                <button type="button" id="sfxToggleBtn" class="btn btn-sm btn-outline-secondary text-light" onclick="toggleStadiumSfx(this)" title="Toggle Stadium Audio FX">
+                    <i class="fas fa-volume-mute"></i>
+                </button>
                 <a href="match_scoreboard.php?demo=1" class="btn btn-sm btn-outline-info">
                     <i class="fas fa-vr-cardboard me-1"></i>3D Demo
                 </a>
@@ -1202,9 +1214,68 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 });
 
+let cpSfxEnabled = false;
+let cpAudioCtx = null;
+function toggleStadiumSfx(btn) {
+    cpSfxEnabled = !cpSfxEnabled;
+    if (btn) {
+        btn.innerHTML = cpSfxEnabled ? '<i class="fas fa-volume-up text-success"></i>' : '<i class="fas fa-volume-mute"></i>';
+    }
+    if (cpSfxEnabled && !cpAudioCtx && (window.AudioContext || window.webkitAudioContext)) {
+        cpAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        playStadiumTone('tick');
+    }
+}
+
+function playStadiumTone(kind) {
+    if (!cpSfxEnabled || !cpAudioCtx) return;
+    try {
+        const osc = cpAudioCtx.createOscillator();
+        const gain = cpAudioCtx.createGain();
+        osc.connect(gain);
+        gain.connect(cpAudioCtx.destination);
+        const now = cpAudioCtx.currentTime;
+        if (kind === 'wicket') {
+            osc.type = 'sawtooth';
+            osc.frequency.setValueAtTime(220, now);
+            osc.frequency.exponentialRampToValueAtTime(80, now + 0.45);
+            gain.gain.setValueAtTime(0.18, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+            osc.start(now); osc.stop(now + 0.5);
+        } else if (kind === 'six') {
+            osc.type = 'triangle';
+            osc.frequency.setValueAtTime(523, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
+            gain.gain.setValueAtTime(0.15, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+            osc.start(now); osc.stop(now + 0.4);
+        } else if (kind === 'four') {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(440, now);
+            osc.frequency.exponentialRampToValueAtTime(660, now + 0.2);
+            gain.gain.setValueAtTime(0.12, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            osc.start(now); osc.stop(now + 0.3);
+        } else {
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(620, now);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+            osc.start(now); osc.stop(now + 0.08);
+        }
+    } catch (e) {}
+}
+
 function initScoreboardRefresh() {
     refreshScoreboard();
-    setInterval(refreshScoreboard, 3000);
+    // Use SSE live stream when available; keep light 6s safety fallback poll
+    if (window.EventSource && !isDemoMode && matchId > 0) {
+        try {
+            const es = new EventSource(`api/match_stream.php?match_id=${matchId}&innings=${innings}`);
+            es.addEventListener('update', () => refreshScoreboard());
+        } catch (e) {}
+    }
+    setInterval(refreshScoreboard, 6000);
 }
 
 function refreshScoreboard() {
@@ -1369,6 +1440,10 @@ function applyMatchData(data) {
         lastRecordedBallId = data.last_ball_details.id;
         if (isNewBall) {
             triggerCommentaryLog(data.last_ball_details, data.next_striker, data.bowler);
+            if (data.last_ball_details.is_wicket) playStadiumTone('wicket');
+            else if (Number(data.last_ball_details.runs_off_bat || data.last_ball_details.runs || 0) === 6) playStadiumTone('six');
+            else if (Number(data.last_ball_details.runs_off_bat || data.last_ball_details.runs || 0) === 4) playStadiumTone('four');
+            else playStadiumTone('tick');
         }
     }
 }

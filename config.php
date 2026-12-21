@@ -16,7 +16,55 @@ const UPLOAD_URL_PLAYERS = 'uploads/players';
 
 // ---- Bootstrap session ----
 if (session_status() !== PHP_SESSION_ACTIVE) {
+    $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (($_SERVER['HTTP_X_FORWARDED_PROTO'] ?? '') === 'https');
+    session_set_cookie_params([
+        'lifetime' => 0,
+        'path' => '/',
+        'domain' => '',
+        'secure' => $isHttps,
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
     session_start();
+}
+
+function csrf_token(): string
+{
+    if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function csrf_field(): string
+{
+    return '<input type="hidden" name="csrf_token" value="' . h(csrf_token()) . '">';
+}
+
+function verify_csrf_token(?string $token = null): bool
+{
+    $sessionToken = $_SESSION['csrf_token'] ?? '';
+    if (!is_string($sessionToken) || $sessionToken === '') {
+        return false;
+    }
+    if ($token === null) {
+        $token = (string)($_POST['csrf_token'] ?? $_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+    }
+    return $token !== '' && hash_equals($sessionToken, $token);
+}
+
+function require_csrf_token(bool $json = false): void
+{
+    if (!verify_csrf_token()) {
+        http_response_code(403);
+        if ($json) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['success' => false, 'ok' => false, 'error' => 'Invalid or expired CSRF token. Please refresh and try again.']);
+            exit;
+        }
+        exit('Invalid or expired CSRF token. Please refresh the page and try again.');
+    }
 }
 
 class DatabaseException extends RuntimeException
@@ -217,10 +265,20 @@ function ensure_database_schema(PDO $pdo): void
 
     $extraColumns = [
         ['matches', 'field_setup', "VARCHAR(50) NOT NULL DEFAULT 'normal'"],
+        ['matches', 'winner_team_id', 'INT UNSIGNED NULL'],
+        ['matches', 'result_summary', 'VARCHAR(255) NULL'],
+        ['matches', 'toss_winner_team_id', 'INT UNSIGNED NULL'],
+        ['matches', 'toss_decision', "ENUM('bat','bowl') NULL"],
+        ['matches', 'updated_at', 'TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP'],
         ['users', 'is_paid_member', 'TINYINT(1) NOT NULL DEFAULT 0'],
         ['tournament_registrations', 'payment_status', "ENUM('unpaid', 'paid') NOT NULL DEFAULT 'unpaid'"],
         ['tournament_registrations', 'payment_method', 'VARCHAR(50) DEFAULT NULL'],
         ['tournament_registrations', 'payment_tx_id', 'VARCHAR(100) DEFAULT NULL'],
+        ['ball_by_ball', 'shot_angle', 'DECIMAL(6,2) NULL'],
+        ['ball_by_ball', 'shot_distance', 'DECIMAL(5,2) NULL'],
+        ['ball_by_ball', 'pitch_x', 'DECIMAL(5,2) NULL'],
+        ['ball_by_ball', 'pitch_y', 'DECIMAL(5,2) NULL'],
+        ['ball_by_ball', 'commentary', 'VARCHAR(255) NULL'],
     ];
 
     foreach ($extraColumns as [$table, $column, $def]) {
@@ -232,6 +290,24 @@ function ensure_database_schema(PDO $pdo): void
         } catch (Throwable $e) {
             // Continue even if a column already exists
         }
+    }
+
+    // Create scoring_rules table if missing (supports configurable per-tournament rules)
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS scoring_rules (
+                id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+                tournament_id INT UNSIGNED NULL,
+                preset_name VARCHAR(60) NOT NULL DEFAULT 'classic',
+                rules_json LONGTEXT NOT NULL,
+                updated_by_user_id INT UNSIGNED NULL,
+                updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (id),
+                UNIQUE KEY uq_scoring_rules_tournament (tournament_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    } catch (Throwable $e) {
+        // Non-fatal
     }
 }
 

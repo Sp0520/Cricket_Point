@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/../config.php';
 require_once __DIR__ . '/../auth.php';
+require_once __DIR__ . '/../access.php';
 require_once __DIR__ . '/../database/cricket_db.php';
 require_once __DIR__ . '/../database/points_calculator.php';
 
@@ -15,6 +16,7 @@ header('Content-Type: application/json');
 
 try {
     require_admin_or_organizer();
+    require_csrf_token(true);
 
     $action = $_POST['action'] ?? '';
     $match_id = (int)($_POST['match_id'] ?? 0);
@@ -30,6 +32,12 @@ try {
     $match = get_match_details($match_id);
     if (!$match) {
         throw new Exception('Match not found');
+    }
+
+    if (!can_access_match_row($match)) {
+        http_response_code(403);
+        echo json_encode(['success' => false, 'error' => 'Access Denied: You do not own this match.']);
+        exit;
     }
 
     switch ($action) {
@@ -94,7 +102,13 @@ function record_ball_entry(int $match_id, int $innings): void
     $over = $position['over_number'];
     $ball = $position['ball_number'];
 
-    // Record the ball
+    // Record the ball (including optional wagon wheel / pitch map coordinates)
+    $shot_angle = isset($_POST['shot_angle']) && $_POST['shot_angle'] !== '' ? (float)$_POST['shot_angle'] : null;
+    $shot_distance = isset($_POST['shot_distance']) && $_POST['shot_distance'] !== '' ? (float)$_POST['shot_distance'] : null;
+    $pitch_x = isset($_POST['pitch_x']) && $_POST['pitch_x'] !== '' ? (float)$_POST['pitch_x'] : null;
+    $pitch_y = isset($_POST['pitch_y']) && $_POST['pitch_y'] !== '' ? (float)$_POST['pitch_y'] : null;
+    $commentary = isset($_POST['commentary']) ? substr(trim((string)$_POST['commentary']), 0, 255) : null;
+
     $ball_id = record_ball(
         $match_id,
         $innings,
@@ -105,7 +119,15 @@ function record_ball_entry(int $match_id, int $innings): void
         $non_striker_id,
         $runs,
         $extra_type,
-        $extra_runs
+        $extra_runs,
+        false,
+        'none',
+        null,
+        $shot_angle,
+        $shot_distance,
+        $pitch_x,
+        $pitch_y,
+        $commentary !== '' ? $commentary : null
     );
 
     if (!$ball_id) {

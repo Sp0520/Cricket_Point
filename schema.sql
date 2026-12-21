@@ -105,9 +105,15 @@ CREATE TABLE IF NOT EXISTS matches (
   team_a_id INT UNSIGNED NULL,
   team_b_id INT UNSIGNED NULL,
   gully_state LONGTEXT NULL,
+  field_setup VARCHAR(50) NOT NULL DEFAULT 'normal',
+  winner_team_id INT UNSIGNED NULL,
+  result_summary VARCHAR(255) NULL,
+  toss_winner_team_id INT UNSIGNED NULL,
+  toss_decision ENUM('bat','bowl') NULL,
   status ENUM('scheduled','setup','live','paused','innings_break','completed') NOT NULL DEFAULT 'scheduled',
   current_innings TINYINT UNSIGNED NOT NULL DEFAULT 1,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_matches_date (match_date),
   KEY idx_matches_mom (man_of_match_player_id),
@@ -234,6 +240,11 @@ CREATE TABLE IF NOT EXISTS ball_by_ball (
   fielder_id INT UNSIGNED NULL,
   total_runs TINYINT NOT NULL DEFAULT 0,
   is_legal TINYINT(1) NOT NULL DEFAULT 1,
+  shot_angle DECIMAL(6,2) NULL,
+  shot_distance DECIMAL(5,2) NULL,
+  pitch_x DECIMAL(5,2) NULL,
+  pitch_y DECIMAL(5,2) NULL,
+  commentary VARCHAR(255) NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_bbb_match (match_id),
@@ -275,6 +286,29 @@ CREATE TABLE IF NOT EXISTS player_points (
   CONSTRAINT fk_pp_player
     FOREIGN KEY (player_id) REFERENCES players(id)
     ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS scoring_rules (
+  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+  tournament_id INT UNSIGNED NULL,
+  preset_name VARCHAR(60) NOT NULL DEFAULT 'classic',
+  rules_json LONGTEXT NOT NULL,
+  updated_by_user_id INT UNSIGNED NULL,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uq_scoring_rules_tournament (tournament_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS tournament_squads (
+  tournament_id INT UNSIGNED NOT NULL,
+  team_id INT UNSIGNED NOT NULL,
+  player_id INT UNSIGNED NOT NULL,
+  role ENUM('Batsman','Bowler','All-rounder','Wicketkeeper') NOT NULL DEFAULT 'Batsman',
+  jersey_number INT UNSIGNED NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (tournament_id, team_id, player_id),
+  KEY idx_ts_player (player_id),
+  KEY idx_ts_team (team_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Seed admin

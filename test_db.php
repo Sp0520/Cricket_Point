@@ -1,16 +1,21 @@
 <?php
+declare(strict_types=1);
+
+// Dev/CLI only: prevent exposing database diagnostics over HTTP.
+if (PHP_SAPI !== 'cli') {
+    http_response_code(404);
+    exit('Not found');
+}
+
 require __DIR__ . '/config.php';
 
-header('Content-Type: text/plain; charset=utf-8');
 try {
     $pdo = db();
     echo "DB connection successful.\n";
-    // show a very small query to confirm access
-    $stmt = $pdo->query("SELECT 1");
+    $stmt = $pdo->query('SELECT COUNT(*) AS user_count FROM users');
     $row = $stmt->fetch();
-    echo "SELECT 1 => " . json_encode($row) . "\n";
+    echo 'Users count: ' . (int)($row['user_count'] ?? 0) . "\n";
 } catch (Throwable $e) {
-    echo "DB connection failed: " . $e->getMessage() . "\n";
+    echo 'DB connection failed: ' . $e->getMessage() . "\n";
+    exit(1);
 }
-
-echo "\nRemove this file when done.\n";
