@@ -198,7 +198,7 @@ class CricketField3D {
         this.renderer.shadowMap.enabled = true;
         this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-        this.renderer.toneMappingExposure = 1.15;
+        this.renderer.toneMappingExposure = 1.24;
         if (THREE.sRGBEncoding !== undefined) {
             this.renderer.outputEncoding = THREE.sRGBEncoding;
         }
@@ -249,15 +249,16 @@ class CricketField3D {
     }
 
     buildSkyAndLighting() {
-        // Sky dome shader
-        const skyGeom = new THREE.SphereGeometry(280, 32, 24);
+        // Soft glowing floodlight atmosphere & horizon gradient sky
+        const skyGeom = new THREE.SphereGeometry(290, 40, 28);
         const skyMat = new THREE.ShaderMaterial({
             side: THREE.BackSide,
             depthWrite: false,
             uniforms: {
-                topColor: { value: new THREE.Color(0x030712) },
-                horizonColor: { value: new THREE.Color(0x0f2433) },
-                glowColor: { value: new THREE.Color(0x15d17a) }
+                topColor: { value: new THREE.Color(0x040916) },
+                midColor: { value: new THREE.Color(0x0d1b2f) },
+                horizonColor: { value: new THREE.Color(0x1b3048) },
+                glowColor: { value: new THREE.Color(0x2d6aa3) }
             },
             vertexShader: `
                 varying vec3 vWorldPosition;
@@ -269,14 +270,16 @@ class CricketField3D {
             `,
             fragmentShader: `
                 uniform vec3 topColor;
+                uniform vec3 midColor;
                 uniform vec3 horizonColor;
                 uniform vec3 glowColor;
                 varying vec3 vWorldPosition;
                 void main() {
-                    float h = normalize(vWorldPosition).y;
-                    float t = pow(max(h, 0.0), 0.55);
-                    vec3 col = mix(horizonColor, topColor, t);
-                    float horizonGlow = exp(-abs(h) * 10.0) * 0.14;
+                    float h = clamp(normalize(vWorldPosition).y, -0.1, 1.0);
+                    vec3 lowMix = mix(horizonColor, midColor, smoothstep(0.0, 0.25, h));
+                    vec3 col = mix(lowMix, topColor, smoothstep(0.18, 0.85, h));
+                    // Realistic stadium city-glow band along horizon
+                    float horizonGlow = exp(-abs(h - 0.02) * 8.5) * 0.34;
                     col += glowColor * horizonGlow;
                     gl_FragColor = vec4(col, 1.0);
                 }
@@ -284,6 +287,30 @@ class CricketField3D {
         });
         this.skyMesh = new THREE.Mesh(skyGeom, skyMat);
         this.scene.add(this.skyMesh);
+
+        // Realistic distant stadium dust/haze motes catching the floodlights
+        if (!this.options.isMini) {
+            const hazeCount = 160;
+            const hazePos = new Float32Array(hazeCount * 3);
+            for (let i = 0; i < hazeCount; i++) {
+                const a = Math.random() * Math.PI * 2;
+                const rad = 18 + Math.random() * 52;
+                hazePos[i * 3] = Math.cos(a) * rad;
+                hazePos[i * 3 + 1] = 2 + Math.random() * 32;
+                hazePos[i * 3 + 2] = Math.sin(a) * rad;
+            }
+            const hazeGeom = new THREE.BufferGeometry();
+            hazeGeom.setAttribute('position', new THREE.BufferAttribute(hazePos, 3));
+            const hazeMat = new THREE.PointsMaterial({
+                color: 0xe2f2ff,
+                size: 0.45,
+                transparent: true,
+                opacity: 0.16,
+                depthWrite: false
+            });
+            this.stadiumHaze = new THREE.Points(hazeGeom, hazeMat);
+            this.scene.add(this.stadiumHaze);
+        }
 
         // Subtle starfield for night stadium sky
         const starCount = 450;
@@ -307,32 +334,37 @@ class CricketField3D {
         this.starField = new THREE.Points(starGeom, starMat);
         this.scene.add(this.starField);
 
-        // Lights
-        this.ambientLight = new THREE.AmbientLight(0xd8eefc, 0.45);
+        // Warm/cool stadium broadcast lighting rig
+        this.ambientLight = new THREE.AmbientLight(0xdcebff, 0.52);
         this.scene.add(this.ambientLight);
 
-        this.hemiLight = new THREE.HemisphereLight(0xbbe7ff, 0x16381b, 0.55);
+        this.hemiLight = new THREE.HemisphereLight(0xcbe6ff, 0x1c4522, 0.68);
         this.scene.add(this.hemiLight);
 
-        this.mainLight = new THREE.DirectionalLight(0xfff9ed, 1.15);
-        this.mainLight.position.set(42, 78, -32);
+        this.mainLight = new THREE.DirectionalLight(0xfff6e5, 1.32);
+        this.mainLight.position.set(46, 82, -36);
         this.mainLight.castShadow = true;
         this.mainLight.shadow.mapSize.width = this.options.isMini ? 1024 : 2048;
         this.mainLight.shadow.mapSize.height = this.options.isMini ? 1024 : 2048;
         this.mainLight.shadow.camera.near = 5;
-        this.mainLight.shadow.camera.far = 230;
-        const d = 72;
+        this.mainLight.shadow.camera.far = 240;
+        const d = 76;
         this.mainLight.shadow.camera.left = -d;
         this.mainLight.shadow.camera.right = d;
         this.mainLight.shadow.camera.top = d;
         this.mainLight.shadow.camera.bottom = -d;
-        this.mainLight.shadow.bias = -0.0004;
+        this.mainLight.shadow.bias = -0.00035;
         this.scene.add(this.mainLight);
 
-        // Cool stadium rim light from opposite angle
-        this.rimLight = new THREE.DirectionalLight(0x7dd3fc, 0.45);
-        this.rimLight.position.set(-48, 52, 48);
+        // Cool stadium rim light from opposite side for player & stump separation
+        this.rimLight = new THREE.DirectionalLight(0x93c5fd, 0.55);
+        this.rimLight.position.set(-52, 56, 52);
         this.scene.add(this.rimLight);
+
+        // Subtle warm cross-fill light (emulates 4-tower floodlight shadow softening)
+        this.fillLight = new THREE.DirectionalLight(0xfef3c7, 0.34);
+        this.fillLight.position.set(-40, 48, -44);
+        this.scene.add(this.fillLight);
     }
 
     setLightingMode(mode) {
@@ -341,82 +373,113 @@ class CricketField3D {
 
         if (this.skyMesh) {
             const u = this.skyMesh.material.uniforms;
-            u.topColor.value.setHex(isDay ? 0x1d6fa3 : 0x030712);
-            u.horizonColor.value.setHex(isDay ? 0x90d5ff : 0x0f2433);
-            u.glowColor.value.setHex(isDay ? 0xfef3c7 : 0x15d17a);
+            u.topColor.value.setHex(isDay ? 0x1a68a6 : 0x040916);
+            u.midColor.value.setHex(isDay ? 0x56a7e0 : 0x0d1b2f);
+            u.horizonColor.value.setHex(isDay ? 0xc2e6ff : 0x1b3048);
+            u.glowColor.value.setHex(isDay ? 0xffe8b5 : 0x2d6aa3);
+        }
+        if (this.stadiumHaze) {
+            this.stadiumHaze.visible = !isDay;
         }
         if (this.starField) {
             this.starField.visible = !isDay;
         }
-        this.scene.fog.color.setHex(isDay ? 0x8ecae6 : 0x060b10);
-        this.scene.fog.density = isDay ? 0.0022 : 0.0042;
-        this.scene.background.setHex(isDay ? 0x62b6e5 : 0x060b10);
+        this.scene.fog.color.setHex(isDay ? 0xb4ddf7 : 0x0a131f);
+        this.scene.fog.density = isDay ? 0.0018 : 0.0033;
+        this.scene.background.setHex(isDay ? 0x76c0ed : 0x060b14);
 
-        if (this.ambientLight) this.ambientLight.intensity = isDay ? 0.72 : 0.45;
-        if (this.hemiLight) this.hemiLight.intensity = isDay ? 0.85 : 0.55;
+        if (this.ambientLight) this.ambientLight.intensity = isDay ? 0.78 : 0.52;
+        if (this.hemiLight) this.hemiLight.intensity = isDay ? 0.92 : 0.68;
         if (this.mainLight) {
-            this.mainLight.intensity = isDay ? 1.45 : 1.15;
-            this.mainLight.color.setHex(isDay ? 0xfffbeb : 0xfff9ed);
+            this.mainLight.intensity = isDay ? 1.55 : 1.32;
+            this.mainLight.color.setHex(isDay ? 0xfffaf0 : 0xfff6e5);
         }
-        if (this.rimLight) this.rimLight.intensity = isDay ? 0.25 : 0.45;
+        if (this.rimLight) this.rimLight.intensity = isDay ? 0.28 : 0.55;
+        if (this.fillLight) this.fillLight.intensity = isDay ? 0.22 : 0.34;
 
         this.floodlightBeams.forEach(b => { b.visible = !isDay; });
-        this.floodlightSpots.forEach(s => { s.intensity = isDay ? 0 : 0.7; });
+        this.floodlightSpots.forEach(s => { s.intensity = isDay ? 0 : 0.85; });
     }
 
     buildGround() {
         const radius = 64;
         const segments = 96;
 
-        // High-res mowed cricket outfield canvas texture
+        // High-res realistic broadcast mowed cricket outfield (checkered lawn stripes + turf micro-grain)
         const canvas = document.createElement('canvas');
         canvas.width = 1024;
         canvas.height = 1024;
         const ctx = canvas.getContext('2d');
-        const cx = 512, cy = 512;
 
-        ctx.fillStyle = '#15441c';
+        // Roughness/sheen variation map matching the mower direction
+        const roughCanvas = document.createElement('canvas');
+        roughCanvas.width = 512;
+        roughCanvas.height = 512;
+        const rCtx = roughCanvas.getContext('2d');
+        rCtx.fillStyle = '#d4d4d4';
+        rCtx.fillRect(0, 0, 512, 512);
+
+        const cx = 512, cy = 512;
+        ctx.fillStyle = '#1d6229';
         ctx.fillRect(0, 0, 1024, 1024);
 
-        // Concentric mowed rings
-        const ringCount = 24;
-        for (let i = 0; i < ringCount; i++) {
-            ctx.fillStyle = i % 2 === 0 ? '#1b5825' : '#14431b';
-            ctx.beginPath();
-            ctx.arc(cx, cy, 512 - (i * (512 / ringCount)), 0, Math.PI * 2);
-            ctx.fill();
+        // Classic straight mowed lawn stripes (north-south along the pitch axis)
+        const stripeCount = 26;
+        const stripeW = 1024 / stripeCount;
+        for (let i = 0; i < stripeCount; i++) {
+            const isLight = i % 2 === 0;
+            ctx.fillStyle = isLight ? '#237030' : '#185422';
+            ctx.fillRect(i * stripeW, 0, stripeW, 1024);
+
+            rCtx.fillStyle = isLight ? '#b8b8b8' : '#e0e0e0';
+            rCtx.fillRect((i * stripeW) / 2, 0, stripeW / 2, 512);
         }
 
-        // Cross-cut radial mowing bands (subtle translucent overlay)
-        ctx.save();
-        for (let s = 0; s < 24; s++) {
-            ctx.fillStyle = s % 2 === 0 ? 'rgba(255,255,255,0.028)' : 'rgba(0,0,0,0.03)';
-            ctx.beginPath();
-            ctx.moveTo(cx, cy);
-            ctx.arc(cx, cy, 512, (s / 24) * Math.PI * 2, ((s + 1) / 24) * Math.PI * 2);
-            ctx.closePath();
-            ctx.fill();
+        // Subtle cross-cut east-west mowing pass for authentic TV checkerboard turf
+        for (let j = 0; j < stripeCount; j++) {
+            ctx.fillStyle = j % 2 === 0 ? 'rgba(255,255,255,0.032)' : 'rgba(0,0,0,0.042)';
+            ctx.fillRect(0, j * stripeW, 1024, stripeW);
         }
-        ctx.restore();
 
-        // Subtle turf grain noise
-        ctx.fillStyle = 'rgba(255,255,255,0.02)';
-        for (let n = 0; n < 3500; n++) {
+        // Soft concentric mowed outfield ring around the 30-yard circle
+        const infieldGrad = ctx.createRadialGradient(cx, cy, 20, cx, cy, 250);
+        infieldGrad.addColorStop(0, 'rgba(60, 165, 72, 0.10)');
+        infieldGrad.addColorStop(0.85, 'rgba(40, 130, 52, 0.05)');
+        infieldGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = infieldGrad;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 250, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Darken outer boundary fringe slightly for natural bowl shadow depth
+        const edgeGrad = ctx.createRadialGradient(cx, cy, 340, cx, cy, 512);
+        edgeGrad.addColorStop(0, 'rgba(0,0,0,0)');
+        edgeGrad.addColorStop(1, 'rgba(5,20,10,0.34)');
+        ctx.fillStyle = edgeGrad;
+        ctx.fillRect(0, 0, 1024, 1024);
+
+        // Micro grass blade grain noise
+        for (let n = 0; n < 8000; n++) {
             const nx = Math.random() * 1024;
             const ny = Math.random() * 1024;
+            ctx.fillStyle = Math.random() > 0.5 ? 'rgba(180,235,170,0.035)' : 'rgba(8,30,12,0.045)';
             ctx.fillRect(nx, ny, 2, 2);
         }
 
         const texture = new THREE.CanvasTexture(canvas);
+        const roughTexture = new THREE.CanvasTexture(roughCanvas);
         if (this.renderer && this.renderer.capabilities) {
-            texture.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            texture.anisotropy = aniso;
+            roughTexture.anisotropy = aniso;
         }
 
         const groundGeom = new THREE.CylinderGeometry(radius, radius, 1.2, segments);
         const groundMat = new THREE.MeshStandardMaterial({
             map: texture,
-            roughness: 0.88,
-            metalness: 0.04
+            roughnessMap: roughTexture,
+            roughness: 0.84,
+            metalness: 0.05
         });
 
         const ground = new THREE.Mesh(groundGeom, groundMat);
@@ -424,89 +487,154 @@ class CricketField3D {
         ground.receiveShadow = true;
         this.fieldGroup.add(ground);
 
-        // Outer stadium apron (track/apron outside boundary)
-        const apronGeom = new THREE.RingGeometry(57, 74, 96);
+        // Outer stadium apron (subtle manicured turf skirt + slate perimeter walkway)
+        const turfSkirtGeom = new THREE.RingGeometry(55, 58.6, 96);
+        turfSkirtGeom.rotateX(-Math.PI / 2);
+        const turfSkirt = new THREE.Mesh(turfSkirtGeom, new THREE.MeshStandardMaterial({
+            color: 0x16441e,
+            roughness: 0.9,
+            metalness: 0.02
+        }));
+        turfSkirt.position.y = -0.015;
+        turfSkirt.receiveShadow = true;
+        this.fieldGroup.add(turfSkirt);
+
+        const apronGeom = new THREE.RingGeometry(58.6, 74, 96);
         apronGeom.rotateX(-Math.PI / 2);
         const apronMat = new THREE.MeshStandardMaterial({
-            color: 0x0e1d26,
-            roughness: 0.92,
-            metalness: 0.1
+            color: 0x1f2937,
+            roughness: 0.88,
+            metalness: 0.08
         });
         const apron = new THREE.Mesh(apronGeom, apronMat);
         apron.position.y = -0.02;
         apron.receiveShadow = true;
         this.fieldGroup.add(apron);
 
-        // 30 Yard Fielding Restriction Circle
-        const ringGeom = new THREE.RingGeometry(29.8, 30.15, 96);
-        ringGeom.rotateX(-Math.PI / 2);
-        const ringMat = new THREE.MeshBasicMaterial({
+        // Authentic dashed white 30-yard fielding circle
+        const dashMat = new THREE.MeshBasicMaterial({
+            color: 0xf8fafc,
+            side: THREE.DoubleSide,
+            transparent: true,
+            opacity: 0.72
+        });
+        const dashCount = 48;
+        const dashGeom = new THREE.PlaneGeometry(1.15, 0.22);
+        dashGeom.rotateX(-Math.PI / 2);
+        for (let i = 0; i < dashCount; i++) {
+            const a = (i / dashCount) * Math.PI * 2;
+            const dash = new THREE.Mesh(dashGeom, dashMat);
+            dash.position.set(Math.cos(a) * 30, 0.018, Math.sin(a) * 30);
+            dash.rotation.y = -a + Math.PI / 2;
+            this.fieldGroup.add(dash);
+        }
+
+        // Subtle crisp white boundary line painted just inside the cushions
+        const bLineGeom = new THREE.RingGeometry(54.25, 54.45, 96);
+        bLineGeom.rotateX(-Math.PI / 2);
+        const bLine = new THREE.Mesh(bLineGeom, new THREE.MeshBasicMaterial({
             color: 0xffffff,
             side: THREE.DoubleSide,
             transparent: true,
-            opacity: 0.42
-        });
-        const yardCircle = new THREE.Mesh(ringGeom, ringMat);
-        yardCircle.position.y = 0.015;
-        this.fieldGroup.add(yardCircle);
-
-        // Dashed 30-yard markers
-        const markerGeom = new THREE.CircleGeometry(0.28, 12);
-        markerGeom.rotateX(-Math.PI / 2);
-        for (let i = 0; i < 36; i++) {
-            const a = (i / 36) * Math.PI * 2;
-            const m = new THREE.Mesh(markerGeom, ringMat);
-            m.position.set(Math.cos(a) * 30, 0.018, Math.sin(a) * 30);
-            this.fieldGroup.add(m);
-        }
+            opacity: 0.55
+        }));
+        bLine.position.y = 0.016;
+        this.fieldGroup.add(bLine);
     }
 
     buildPitch() {
-        // Procedural clay pitch texture with wear & bowler footmarks
+        // Multi-strip central square (5 realistic turf/clay pitches like international grounds)
+        const sideStripMat = new THREE.MeshStandardMaterial({
+            color: 0x8f8a62,
+            roughness: 0.94,
+            metalness: 0.02
+        });
+        const sideStripGeom = new THREE.PlaneGeometry(3.2, 23.2);
+        sideStripGeom.rotateX(-Math.PI / 2);
+        [-8.2, -4.3, 4.3, 8.2].forEach((offsetX, idx) => {
+            const mat = sideStripMat.clone();
+            mat.color.setHex(idx === 1 || idx === 2 ? 0x9e956c : 0x738452);
+            const s = new THREE.Mesh(sideStripGeom, mat);
+            s.position.set(offsetX, 0.008, 0);
+            s.receiveShadow = true;
+            this.fieldGroup.add(s);
+        });
+
+        // High-detail procedural clay match pitch + bump texture
         const pCanvas = document.createElement('canvas');
-        pCanvas.width = 256;
+        pCanvas.width = 512;
         pCanvas.height = 1024;
         const pCtx = pCanvas.getContext('2d');
 
-        const grad = pCtx.createLinearGradient(0, 0, 256, 0);
-        grad.addColorStop(0, '#a68c60');
-        grad.addColorStop(0.15, '#c9ab7c');
-        grad.addColorStop(0.5, '#d2b486');
-        grad.addColorStop(0.85, '#c9ab7c');
-        grad.addColorStop(1, '#a68c60');
-        pCtx.fillStyle = grad;
-        pCtx.fillRect(0, 0, 256, 1024);
+        const bumpCanvas = document.createElement('canvas');
+        bumpCanvas.width = 256;
+        bumpCanvas.height = 512;
+        const bCtx = bumpCanvas.getContext('2d');
+        bCtx.fillStyle = '#808080';
+        bCtx.fillRect(0, 0, 256, 512);
 
-        // Subtle pitch cracks/grain
-        for (let i = 0; i < 900; i++) {
-            pCtx.fillStyle = Math.random() > 0.5 ? 'rgba(90,65,35,0.08)' : 'rgba(255,240,210,0.06)';
-            pCtx.fillRect(Math.random() * 256, Math.random() * 1024, 2 + Math.random() * 4, 3 + Math.random() * 10);
+        const grad = pCtx.createLinearGradient(0, 0, 512, 0);
+        grad.addColorStop(0, '#968058');
+        grad.addColorStop(0.12, '#bda274');
+        grad.addColorStop(0.5, '#d5ba8b');
+        grad.addColorStop(0.88, '#bda274');
+        grad.addColorStop(1, '#968058');
+        pCtx.fillStyle = grad;
+        pCtx.fillRect(0, 0, 512, 1024);
+
+        // Subtle longitudinal rolling sheen
+        for (let r = 0; r < 14; r++) {
+            pCtx.fillStyle = r % 2 === 0 ? 'rgba(255,245,220,0.045)' : 'rgba(90,65,30,0.035)';
+            pCtx.fillRect(r * (512 / 14), 0, 512 / 14, 1024);
         }
 
-        // Bowler landing rough patches
-        pCtx.fillStyle = 'rgba(110, 82, 48, 0.25)';
+        // Fine clay cracks & dry soil patches
+        for (let i = 0; i < 1800; i++) {
+            const x = Math.random() * 512;
+            const y = Math.random() * 1024;
+            const w = 1 + Math.random() * 4;
+            const h = 3 + Math.random() * 14;
+            pCtx.fillStyle = Math.random() > 0.48 ? 'rgba(85,60,32,0.09)' : 'rgba(250,238,205,0.07)';
+            pCtx.fillRect(x, y, w, h);
+
+            bCtx.fillStyle = Math.random() > 0.5 ? '#9c9c9c' : '#636363';
+            bCtx.fillRect(x / 2, y / 2, w / 2 + 0.5, h / 2 + 0.5);
+        }
+
+        // Bowler follow-through & landing rough patches
+        pCtx.fillStyle = 'rgba(105, 76, 42, 0.32)';
         pCtx.beginPath();
-        pCtx.ellipse(75, 160, 22, 55, 0, 0, Math.PI * 2);
-        pCtx.ellipse(181, 864, 22, 55, 0, 0, Math.PI * 2);
+        pCtx.ellipse(150, 175, 42, 68, 0.08, 0, Math.PI * 2);
+        pCtx.ellipse(362, 849, 42, 68, 0.08, 0, Math.PI * 2);
         pCtx.fill();
 
-        // Batting crease scuff
-        pCtx.fillStyle = 'rgba(245, 240, 230, 0.14)';
-        pCtx.fillRect(90, 860, 76, 38);
-        pCtx.fillRect(90, 126, 76, 38);
+        // Good-length wear zone
+        pCtx.fillStyle = 'rgba(130, 96, 56, 0.14)';
+        pCtx.beginPath();
+        pCtx.ellipse(256, 360, 88, 72, 0, 0, Math.PI * 2);
+        pCtx.ellipse(256, 664, 88, 72, 0, 0, Math.PI * 2);
+        pCtx.fill();
+
+        // Popping crease chalk scuff
+        pCtx.fillStyle = 'rgba(250, 246, 238, 0.18)';
+        pCtx.fillRect(172, 854, 168, 42);
+        pCtx.fillRect(172, 128, 168, 42);
 
         const pitchTexture = new THREE.CanvasTexture(pCanvas);
+        const pitchBump = new THREE.CanvasTexture(bumpCanvas);
 
-        // Pitch Strip
-        const pitchGeom = new THREE.PlaneGeometry(4.2, 24.5);
+        // Main Match Pitch Strip
+        const pitchGeom = new THREE.PlaneGeometry(3.8, 24.4);
         pitchGeom.rotateX(-Math.PI / 2);
         const pitchMat = new THREE.MeshStandardMaterial({
             map: pitchTexture,
-            roughness: 0.92,
+            bumpMap: pitchBump,
+            bumpScale: 0.035,
+            roughness: 0.9,
             metalness: 0.03
         });
         const pitch = new THREE.Mesh(pitchGeom, pitchMat);
-        pitch.position.y = 0.012;
+        pitch.position.y = 0.013;
         pitch.receiveShadow = true;
         this.fieldGroup.add(pitch);
 
@@ -516,7 +644,7 @@ class CricketField3D {
             const g = new THREE.PlaneGeometry(w, len);
             g.rotateX(-Math.PI / 2);
             const m = new THREE.Mesh(g, creaseMat);
-            m.position.set(x, 0.019, z);
+            m.position.set(x, 0.02, z);
             this.fieldGroup.add(m);
         };
 
@@ -524,14 +652,10 @@ class CricketField3D {
         [1, -1].forEach(dir => {
             const stumpsZ = 10.2 * dir;
             const poppingZ = 9.0 * dir;
-            // Bowling crease
             addLine(3.2, 0.06, 0, stumpsZ);
-            // Popping crease
-            addLine(4.0, 0.07, 0, poppingZ);
-            // Return creases
+            addLine(4.0, 0.075, 0, poppingZ);
             addLine(0.06, 2.4, -1.55, stumpsZ - (0.1 * dir));
             addLine(0.06, 2.4, 1.55, stumpsZ - (0.1 * dir));
-            // Wide guide lines
             addLine(0.04, 1.2, -1.05, poppingZ + (0.6 * dir));
             addLine(0.04, 1.2, 1.05, poppingZ + (0.6 * dir));
         });
@@ -592,23 +716,61 @@ class CricketField3D {
     }
 
     buildBoundaryAndStadium() {
-        // Segmented Boundary Rope Cushions
-        const ropeCount = 48;
+        // Realistic Rounded Toblerone Boundary Rope Cushions
+        const ropeCount = 60;
         const boundaryRadius = 55;
+        const cushionGeom = new THREE.CylinderGeometry(0.26, 0.28, 5.7, 10);
+        cushionGeom.rotateZ(Math.PI / 2);
         for (let i = 0; i < ropeCount; i++) {
             const a = (i / ropeCount) * Math.PI * 2;
-            const cushionGeom = new THREE.BoxGeometry(6.8, 0.48, 0.55);
             const cushionMat = new THREE.MeshStandardMaterial({
-                color: i % 2 === 0 ? 0x0f52ba : 0x15d17a,
-                roughness: 0.35,
-                metalness: 0.2
+                color: i % 2 === 0 ? 0x1e40af : 0xe2e8f0,
+                roughness: 0.42,
+                metalness: 0.12
             });
             const cushion = new THREE.Mesh(cushionGeom, cushionMat);
-            cushion.position.set(Math.cos(a) * boundaryRadius, 0.24, Math.sin(a) * boundaryRadius);
+            cushion.position.set(Math.cos(a) * boundaryRadius, 0.23, Math.sin(a) * boundaryRadius);
             cushion.rotation.y = -a + Math.PI / 2;
             cushion.castShadow = true;
+            cushion.receiveShadow = true;
             this.fieldGroup.add(cushion);
         }
+
+        // Team Dugouts (2 realistic glass-roofed benches outside boundary)
+        [-1, 1].forEach((side) => {
+            const dugout = new THREE.Group();
+            const base = new THREE.Mesh(
+                new THREE.BoxGeometry(10.5, 0.35, 3.2),
+                new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 })
+            );
+            base.position.y = 0.18;
+            dugout.add(base);
+
+            const backWall = new THREE.Mesh(
+                new THREE.BoxGeometry(10.5, 2.3, 0.25),
+                new THREE.MeshStandardMaterial({ color: side < 0 ? 0x0f766e : 0x1d4ed8, roughness: 0.5 })
+            );
+            backWall.position.set(0, 1.3, 1.45);
+            dugout.add(backWall);
+
+            const canopy = new THREE.Mesh(
+                new THREE.BoxGeometry(10.7, 0.14, 3.4),
+                new THREE.MeshStandardMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.38, roughness: 0.2, metalness: 0.3 })
+            );
+            canopy.position.set(0, 2.55, 0);
+            dugout.add(canopy);
+
+            const bench = new THREE.Mesh(
+                new THREE.BoxGeometry(9.2, 0.45, 0.7),
+                new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.7 })
+            );
+            bench.position.set(0, 0.58, 0.75);
+            dugout.add(bench);
+
+            dugout.position.set(side * 59.5, 0, -6);
+            dugout.rotation.y = side * (Math.PI / 2);
+            this.fieldGroup.add(dugout);
+        });
 
         // Animated LED Perimeter Ad Boards
         this.ledCanvas = document.createElement('canvas');
@@ -657,42 +819,116 @@ class CricketField3D {
             this.fieldGroup.add(screenGroup);
         });
 
-        // Multi-Tiered Stadium Bowl
+        // Procedural Stepped Stadium Seating Texture (risers, concrete stairs, realistic seat clusters)
+        const seatCanvas = document.createElement('canvas');
+        seatCanvas.width = 1024;
+        seatCanvas.height = 256;
+        const sCtx = seatCanvas.getContext('2d');
+        sCtx.fillStyle = '#0f1724';
+        sCtx.fillRect(0, 0, 1024, 256);
+
+        const rowCount = 16;
+        const rowH = 256 / rowCount;
+        const seatPalette = ['#1d4ed8', '#2563eb', '#1e3a8a', '#0284c7', '#e2e8f0', '#f59e0b', '#10b981', '#dc2626'];
+        for (let r = 0; r < rowCount; r++) {
+            // Concrete riser shadow
+            sCtx.fillStyle = '#0b1220';
+            sCtx.fillRect(0, r * rowH, 1024, rowH);
+            sCtx.fillStyle = '#1f2d42';
+            sCtx.fillRect(0, r * rowH, 1024, 3);
+
+            // Individual seats / spectators
+            for (let sx = 0; sx < 1024; sx += 8) {
+                const isAisle = (sx % 128) < 12;
+                if (isAisle) {
+                    sCtx.fillStyle = '#475569';
+                    sCtx.fillRect(sx, r * rowH + 3, 7, rowH - 3);
+                } else {
+                    const occupied = Math.random() > 0.22;
+                    sCtx.fillStyle = occupied
+                        ? seatPalette[Math.floor(Math.random() * seatPalette.length)]
+                        : '#16243a';
+                    sCtx.fillRect(sx + 1, r * rowH + 4, 6, rowH - 5);
+                }
+            }
+        }
+        const seatTex = new THREE.CanvasTexture(seatCanvas);
+        seatTex.wrapS = THREE.RepeatWrapping;
+        seatTex.wrapT = THREE.ClampToEdgeWrapping;
+        seatTex.repeat.set(6, 1);
+
+        // Multi-Tiered Stadium Bowl with textured seating risers
         const lowerTier = new THREE.Mesh(
             new THREE.CylinderGeometry(86, 68, 12, 64, 1, true),
-            new THREE.MeshStandardMaterial({ color: 0x111923, side: THREE.DoubleSide, roughness: 0.88 })
+            new THREE.MeshStandardMaterial({ map: seatTex, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.05 })
         );
         lowerTier.position.y = 4.5;
         this.fieldGroup.add(lowerTier);
 
         const upperTier = new THREE.Mesh(
             new THREE.CylinderGeometry(102, 85, 13, 64, 1, true),
-            new THREE.MeshStandardMaterial({ color: 0x172230, side: THREE.DoubleSide, roughness: 0.85 })
+            new THREE.MeshStandardMaterial({ map: seatTex, side: THREE.DoubleSide, roughness: 0.85, metalness: 0.05 })
         );
         upperTier.position.y = 15.5;
         this.fieldGroup.add(upperTier);
 
-        // Tier glow ring
+        // Concrete Tier Fascia Deck + Subtle Green/White Broadcast Ribbon
         const fasciaRing = new THREE.Mesh(
-            new THREE.TorusGeometry(85.5, 0.35, 10, 80),
-            new THREE.MeshBasicMaterial({ color: 0x15d17a, transparent: true, opacity: 0.45 })
+            new THREE.TorusGeometry(85.4, 0.52, 10, 96),
+            new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.45, metalness: 0.25 })
         );
         fasciaRing.rotation.x = Math.PI / 2;
         fasciaRing.position.y = 10.2;
         this.fieldGroup.add(fasciaRing);
 
-        // Stadium Canopy Roof Ring
-        const roofGeom = new THREE.RingGeometry(78, 105, 64);
+        const ledRibbon = new THREE.Mesh(
+            new THREE.TorusGeometry(85.15, 0.16, 8, 96),
+            new THREE.MeshBasicMaterial({ color: 0x15d17a, transparent: true, opacity: 0.72 })
+        );
+        ledRibbon.rotation.x = Math.PI / 2;
+        ledRibbon.position.y = 9.7;
+        this.fieldGroup.add(ledRibbon);
+
+        // Cantilevered Steel Roof Trusses & Outer Columns (24 around bowl)
+        const trussMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.35, metalness: 0.72 });
+        const pillarGeom = new THREE.CylinderGeometry(0.42, 0.52, 24.5, 8);
+        const beamGeom = new THREE.BoxGeometry(0.55, 0.75, 29);
+        for (let i = 0; i < 24; i++) {
+            const a = (i / 24) * Math.PI * 2;
+            const colGroup = new THREE.Group();
+            const pillar = new THREE.Mesh(pillarGeom, trussMat);
+            pillar.position.set(103, 12.25, 0);
+            colGroup.add(pillar);
+
+            const truss = new THREE.Mesh(beamGeom, trussMat);
+            truss.position.set(91, 24.1, 0);
+            truss.rotation.y = Math.PI / 2;
+            colGroup.add(truss);
+
+            colGroup.rotation.y = a;
+            this.fieldGroup.add(colGroup);
+        }
+
+        // Tension-Fabric White/Silver Stadium Canopy Roof + Inner Light Ring
+        const roofGeom = new THREE.RingGeometry(77, 105, 72);
         roofGeom.rotateX(Math.PI / 2);
         const roofMat = new THREE.MeshStandardMaterial({
-            color: 0x1e293b,
+            color: 0xdbe4ee,
             side: THREE.DoubleSide,
-            roughness: 0.45,
-            metalness: 0.55
+            roughness: 0.42,
+            metalness: 0.28
         });
         const roof = new THREE.Mesh(roofGeom, roofMat);
-        roof.position.y = 24;
+        roof.position.y = 24.5;
         this.fieldGroup.add(roof);
+
+        const roofLightRing = new THREE.Mesh(
+            new THREE.TorusGeometry(77.2, 0.22, 8, 96),
+            new THREE.MeshBasicMaterial({ color: 0xf0f9ff, transparent: true, opacity: 0.7 })
+        );
+        roofLightRing.rotation.x = Math.PI / 2;
+        roofLightRing.position.y = 24.1;
+        this.fieldGroup.add(roofLightRing);
 
         // Stadium Crowd Points (2,400 spectators in stands)
         const crowdCount = this.options.isMini ? 700 : 2400;
@@ -770,6 +1006,34 @@ class CricketField3D {
                     bulb.position.set(col * 1.15, row * 1.0, 0.4);
                     headGroup.add(bulb);
                 }
+            }
+
+            // Soft Floodlight Bloom Halo Sprite (realistic TV broadcast lens glow)
+            if (!this.options.isMini) {
+                const haloCanvas = document.createElement('canvas');
+                haloCanvas.width = 128;
+                haloCanvas.height = 128;
+                const hCtx = haloCanvas.getContext('2d');
+                const hg = hCtx.createRadialGradient(64, 64, 4, 64, 64, 64);
+                hg.addColorStop(0, 'rgba(255, 255, 245, 0.95)');
+                hg.addColorStop(0.28, 'rgba(219, 234, 254, 0.48)');
+                hg.addColorStop(1, 'rgba(186, 230, 253, 0)');
+                hCtx.fillStyle = hg;
+                hCtx.fillRect(0, 0, 128, 128);
+                const haloTex = new THREE.CanvasTexture(haloCanvas);
+                const haloMat = new THREE.SpriteMaterial({
+                    map: haloTex,
+                    transparent: true,
+                    depthWrite: false,
+                    blending: THREE.AdditiveBlending,
+                    opacity: 0.85
+                });
+                const halo = new THREE.Sprite(haloMat);
+                halo.position.set(0, 0, 1.4);
+                halo.scale.set(22, 16, 1);
+                halo.visible = (this.lightingMode === 'night');
+                headGroup.add(halo);
+                this.floodlightBeams.push(halo);
             }
 
             // Volumetric beam cone aimed toward pitch
@@ -2556,6 +2820,11 @@ class CricketField3D {
             this.camera.lookAt(0, 3, 0);
         } else if (this.controls && this.controls.enabled) {
             this.controls.update();
+        }
+
+        // Subtle floodlight dust/haze drift for lifelike stadium atmosphere
+        if (this.stadiumHaze && this.stadiumHaze.visible) {
+            this.stadiumHaze.rotation.y = t * 0.015;
         }
 
         // Scroll LED perimeter texture smoothly
