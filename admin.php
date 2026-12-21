@@ -6,13 +6,20 @@ require_once __DIR__ . '/repo.php';
 
 require_admin();
 
-require_once __DIR__ . '/header.php';
-
+$pdo = db();
 $counts = [
-    'players' => (int)db()->query('SELECT COUNT(*) c FROM players')->fetch()['c'],
-    'matches' => (int)db()->query('SELECT COUNT(*) c FROM matches')->fetch()['c'],
-    'stats' => (int)db()->query('SELECT COUNT(*) c FROM player_match_stats')->fetch()['c'],
+    'players' => (int)$pdo->query('SELECT COUNT(*) c FROM players')->fetch()['c'],
+    'teams' => (int)$pdo->query('SELECT COUNT(*) c FROM teams')->fetch()['c'],
+    'tournaments' => (int)$pdo->query('SELECT COUNT(*) c FROM tournaments')->fetch()['c'],
+    'matches' => (int)$pdo->query('SELECT COUNT(*) c FROM matches')->fetch()['c'],
+    'stats' => (int)$pdo->query('SELECT COUNT(*) c FROM player_match_stats')->fetch()['c'],
+    'pending_regs' => 0,
 ];
+try {
+    $counts['pending_regs'] = (int)$pdo->query("SELECT COUNT(*) c FROM tournament_registrations WHERE status = 'pending'")->fetch()['c'];
+} catch (Throwable $e) {}
+
+require_once __DIR__ . '/header.php';
 ?>
 
 <div class="admin-shell">
@@ -20,65 +27,87 @@ $counts = [
 
   <div class="flex-grow-1">
     <div class="cp-card p-4 p-md-5 mb-3">
-      <h2 class="fw-bold mb-1">Admin Dashboard</h2>
-      <div class="cp-muted">Manage players, matches and performance points.</div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h2 class="fw-bold mb-1">Admin Command Center</h2>
+          <div class="cp-muted">Manage players, teams, tournaments, live scoring, auctions, and rules.</div>
+        </div>
+        <a href="api/health.php" target="_blank" class="btn btn-sm btn-outline-success"><i class="fas fa-heartbeat me-1"></i> System Health</a>
+      </div>
       <hr class="border-secondary my-4">
       <div class="row g-3">
-        <div class="col-md-4">
-          <div class="cp-card p-4 border-0">
-            <div class="cp-muted small">Players</div>
-            <div class="fw-bold fs-3"><?= (int)$counts['players'] ?></div>
-            <a class="btn btn-sm btn-outline-success mt-2" href="admin_players.php">Manage</a>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="cp-card p-4 border-0">
-            <div class="cp-muted small">Matches</div>
-            <div class="fw-bold fs-3"><?= (int)$counts['matches'] ?></div>
-            <a class="btn btn-sm btn-outline-success mt-2" href="admin_matches.php">Manage</a>
-          </div>
-        </div>
-        <div class="col-md-4">
-          <div class="cp-card p-4 border-0">
-            <div class="cp-muted small">Stats Rows</div>
-            <div class="fw-bold fs-3"><?= (int)$counts['stats'] ?></div>
-            <a class="btn btn-sm btn-outline-success mt-2" href="live_score_board.php">Live Boards</a>
-          </div>
-        </div>
+        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Players</div><div class="fw-bold fs-3"><?= $counts['players'] ?></div><a class="small text-success" href="admin_players.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Teams</div><div class="fw-bold fs-3"><?= $counts['teams'] ?></div><a class="small text-success" href="admin_teams.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Tournaments</div><div class="fw-bold fs-3"><?= $counts['tournaments'] ?></div><a class="small text-success" href="admin_tournaments.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Matches</div><div class="fw-bold fs-3"><?= $counts['matches'] ?></div><a class="small text-success" href="admin_matches.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Pending Regs</div><div class="fw-bold fs-3 text-warning"><?= $counts['pending_regs'] ?></div><a class="small text-warning" href="admin_tournament_registrations.php">Review</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Stat Rows</div><div class="fw-bold fs-3"><?= $counts['stats'] ?></div><a class="small text-info" href="records.php">Records</a></div></div>
       </div>
 
       <hr class="border-secondary my-4">
 
-      <h5 class="fw-bold mb-3">Live Match Scoring System</h5>
+      <h5 class="fw-bold mb-3">Quick Launch Tools</h5>
       <div class="row g-3">
-        <div class="col-md-6">
-          <div class="cp-card p-4 border-0 bg-black text-white">
-            <div class="fw-bold mb-2"><i class="fas fa-cog"></i> Match Setup</div>
-            <p class="small cp-muted mb-3">Configure batting/bowling teams and select players for match.</p>
-          
+        <div class="col-md-4">
+          <div class="cp-card p-3 border border-secondary h-100">
+            <div class="fw-bold mb-1"><i class="fas fa-broadcast-tower text-success me-2"></i>Live Scoring Setup</div>
+            <p class="small cp-muted mb-3">Set batting/bowling teams, record ball-by-ball with Wagon Wheel pad.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-cp" href="admin/scoring/setup.php">New Match Setup</a>
+              <a class="btn btn-sm btn-outline-light" href="live_score_board.php">Gully Board</a>
+            </div>
           </div>
         </div>
-        <div class="col-md-6">
-          <div class="cp-card p-4 border-0 bg-black text-white">
-            <div class="fw-bold mb-2"><i class="fas fa-broadcast-tower"></i> Live Scoring</div>
-            <p class="small cp-muted mb-3">Record ball-by-ball scoring with automatic fantasy points calculation.</p>
-            
+        <div class="col-md-4">
+          <div class="cp-card p-3 border border-secondary h-100">
+            <div class="fw-bold mb-1"><i class="fas fa-calendar-alt text-info me-2"></i>Fixtures &amp; Squads</div>
+            <p class="small cp-muted mb-3">Auto-generate Round-Robin or Knockout schedules and per-tournament squads.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-info" href="fixture_generator.php">Fixture Gen</a>
+              <a class="btn btn-sm btn-outline-success" href="tournament_squads.php">Squads</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="cp-card p-3 border border-secondary h-100">
+            <div class="fw-bold mb-1"><i class="fas fa-gavel text-warning me-2"></i>Auction &amp; Rules</div>
+            <p class="small cp-muted mb-3">Run live purse-based player auctions and tune scoring rules + recalculate points.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-warning" href="auction_room.php">Auction Room</a>
+              <a class="btn btn-sm btn-outline-light" href="points_system.php">Points Rules</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="cp-card p-3 border border-secondary h-100">
+            <div class="fw-bold mb-1"><i class="fas fa-table text-success me-2"></i>Standings &amp; Hub</div>
+            <p class="small cp-muted mb-3">Points table, NRR, knockout brackets, and shareable tournament hubs.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-success" href="points_table.php">Points Table</a>
+              <a class="btn btn-sm btn-outline-info" href="tournament.php">Hub</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="cp-card p-3 border border-secondary h-100">
+            <div class="fw-bold mb-1"><i class="fas fa-chart-line text-primary me-2"></i>Analytics &amp; Exports</div>
+            <p class="small cp-muted mb-3">Compare players, check head-to-head matchups, records, and export CSVs.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-light" href="compare_players.php">Compare</a>
+              <a class="btn btn-sm btn-outline-success" href="export.php?type=leaderboard">Export CSV</a>
+            </div>
+          </div>
+        </div>
+        <div class="col-md-4">
+          <div class="cp-card p-3 border border-secondary h-100">
+            <div class="fw-bold mb-1"><i class="fas fa-database text-warning me-2"></i>Maintenance</div>
+            <p class="small cp-muted mb-3">Apply pending database migrations safely after deploying new updates.</p>
+            <a class="btn btn-sm btn-outline-warning" href="run_migration.php">Run Migrations</a>
           </div>
         </div>
       </div>
-    </div>
-
-    <div class="cp-card p-4">
-      <div class="fw-bold mb-1">Quick Tips</div>
-      <ul class="cp-muted mb-0">
-        <li>Create players first.</li>
-        <li>Create a match.</li>
-        <li>Use the Live score board for ball-by-ball scoring on each match.</li>
-        <li>Classic player stats / leaderboard are unchanged if you add data elsewhere.</li>
-      </ul>
     </div>
   </div>
 </div>
 
 <?php require_once __DIR__ . '/footer.php'; ?>
-

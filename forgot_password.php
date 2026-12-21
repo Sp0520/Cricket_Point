@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/mailer.php';
 
 $msg = '';
 $err = '';
@@ -30,8 +31,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
                     $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
                     $resetUrl = "{$scheme}://{$host}/" . ltrim(url_for("reset_password.php?token={$rawToken}"), '/');
-                    // Attempt native PHP mail if configured; never expose token publicly in the response.
-                    @mail($email, APP_NAME . ' Password Reset', "Reset your password within 1 hour:\n{$resetUrl}");
+                    // Send via Resend/Brevo HTTP API if configured, otherwise native mail().
+                    cp_send_email($email, APP_NAME . ' Password Reset', "Reset your password within 1 hour:\n{$resetUrl}");
                 }
                 $msg = 'If an account matches that email, a password reset link has been generated and sent (expires in 1 hour).';
             } catch (Throwable $e) {

@@ -1,0 +1,32 @@
+# CricketPoints Apache Security & Caching Rules
+
+Options -Indexes
+
+# Block direct HTTP access to sensitive files and directories
+<FilesMatch "(^\.env|^\.git|config\.local\.php|composer\.(json|lock)|render\.yaml|Dockerfile|\.(sql|md|log|bak|ini|yml|yaml))$">
+    Require all denied
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(migrations|\.git|\.github|database)(/|$) - [F,L,NC]
+</IfModule>
+
+# Baseline Security Headers
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+    # Allow embedding obs_overlay.php inside OBS / stream iframes; protect other pages
+    SetEnvIf Request_URI "obs_overlay\.php$" IS_OVERLAY=1
+    Header always set X-Frame-Options "SAMEORIGIN" env=!IS_OVERLAY
+</IfModule>
+
+# Static Asset Browser Caching
+<IfModule mod_expires.c>
+    ExpiresActive On
+    ExpiresByType text/css "access plus 7 days"
+    ExpiresByType application/javascript "access plus 7 days"
+    ExpiresByType image/png "access plus 30 days"
+    ExpiresByType image/jpeg "access plus 30 days"
+    ExpiresByType image/webp "access plus 30 days"
+</IfModule>

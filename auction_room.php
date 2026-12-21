@@ -121,13 +121,18 @@ require_once __DIR__ . '/header.php';
     <h2 class="fw-bold mb-1"><i class="fas fa-gavel text-warning me-2"></i>Player Auction Room</h2>
     <div class="cp-muted">Live team purse budgets, base prices, bidding, and auto-squad assignment.</div>
   </div>
-  <form method="get">
-    <select name="tournament_id" class="form-select" onchange="this.form.submit()">
-      <?php foreach ($tournaments as $t): ?>
-        <option value="<?= (int)$t['id'] ?>" <?= $tid === (int)$t['id'] ? 'selected' : '' ?>><?= h((string)$t['tournament_name']) ?></option>
-      <?php endforeach; ?>
-    </select>
-  </form>
+  <div class="d-flex gap-2 align-items-center">
+    <form method="get">
+      <select name="tournament_id" class="form-select" onchange="this.form.submit()">
+        <?php foreach ($tournaments as $t): ?>
+          <option value="<?= (int)$t['id'] ?>" <?= $tid === (int)$t['id'] ? 'selected' : '' ?>><?= h((string)$t['tournament_name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </form>
+    <?php if ($tid > 0): ?>
+      <a class="btn btn-outline-warning" href="auction_tv.php?tournament_id=<?= $tid ?>" target="_blank"><i class="fas fa-tv me-1"></i>TV Board</a>
+    <?php endif; ?>
+  </div>
 </div>
 
 <?php if ($msg): ?><div class="alert alert-success"><?= h($msg) ?></div><?php endif; ?>

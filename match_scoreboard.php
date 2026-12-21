@@ -984,6 +984,27 @@ main.cp-container {
                     </div>
                 </div>
 
+                <!-- Win Probability, Fall of Wickets & Phase Breakdown -->
+                <div class="col-12">
+                    <div class="card glass-card p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0 text-white"><i class="fas fa-chart-pie text-success me-1"></i> Win Probability &amp; Match Phases</h6>
+                            <span class="small cp-muted" id="winProbLabel">50% / 50%</span>
+                        </div>
+                        <div class="progress mb-3" style="height: 12px; background: rgba(255,255,255,0.08);">
+                            <div id="winProbBatBar" class="progress-bar bg-success" style="width: 50%;">Bat 50%</div>
+                            <div id="winProbBowlBar" class="progress-bar bg-danger" style="width: 50%;">Bowl 50%</div>
+                        </div>
+                        <div class="row g-2 mb-3" id="phaseBreakdownRow">
+                            <div class="col-4"><div class="p-2 rounded bg-dark bg-opacity-50 text-center small"><div class="cp-muted">Powerplay</div><strong class="text-white" id="phasePP">0/0 (0.0)</strong></div></div>
+                            <div class="col-4"><div class="p-2 rounded bg-dark bg-opacity-50 text-center small"><div class="cp-muted">Middle</div><strong class="text-white" id="phaseMid">0/0 (0.0)</strong></div></div>
+                            <div class="col-4"><div class="p-2 rounded bg-dark bg-opacity-50 text-center small"><div class="cp-muted">Death</div><strong class="text-white" id="phaseDeath">0/0 (0.0)</strong></div></div>
+                        </div>
+                        <div class="small cp-muted mb-1">Fall of Wickets</div>
+                        <div id="fowStrip" class="d-flex flex-wrap gap-1 small"><span class="cp-muted">—</span></div>
+                    </div>
+                </div>
+
                 <!-- Commentary & Analytics Tabs -->
                 <div class="col-12">
                     <div class="card glass-card p-3">
@@ -1460,6 +1481,38 @@ function applyMatchData(data) {
     updateBattingLineupList(data.batting_lineup || []);
     updateBowlingLineupList(data.bowling_lineup || []);
     updateGraphs(data);
+
+    // Win Probability, Phase Breakdown, & Fall of Wickets
+    if (data.win_probability) {
+        const bp = Number(data.win_probability.batting_pct ?? 50);
+        const bw = Number(data.win_probability.bowling_pct ?? (100 - bp));
+        const batBar = document.getElementById('winProbBatBar');
+        const bowlBar = document.getElementById('winProbBowlBar');
+        const lbl = document.getElementById('winProbLabel');
+        if (batBar) { batBar.style.width = `${bp}%`; batBar.textContent = `${teamName} ${bp}%`; }
+        if (bowlBar) { bowlBar.style.width = `${bw}%`; bowlBar.textContent = `${bw}%`; }
+        if (lbl) lbl.textContent = `${bp}% / ${bw}%`;
+    }
+    if (Array.isArray(data.phases) && data.phases.length === 3) {
+        const [pp, mid, dth] = data.phases;
+        const pEl = document.getElementById('phasePP');
+        const mEl = document.getElementById('phaseMid');
+        const dEl = document.getElementById('phaseDeath');
+        if (pEl) pEl.textContent = `${pp.runs}/${pp.wickets} (${pp.overs})`;
+        if (mEl) mEl.textContent = `${mid.runs}/${mid.wickets} (${mid.overs})`;
+        if (dEl) dEl.textContent = `${dth.runs}/${dth.wickets} (${dth.overs})`;
+    }
+    const fowStrip = document.getElementById('fowStrip');
+    if (fowStrip) {
+        const fow = Array.isArray(data.fall_of_wickets) ? data.fall_of_wickets : [];
+        if (!fow.length) {
+            fowStrip.innerHTML = '<span class="cp-muted">No wickets fallen</span>';
+        } else {
+            fowStrip.innerHTML = fow.map(w =>
+                `<span class="badge bg-danger bg-opacity-25 text-danger border border-danger border-opacity-50">${w.score}/${w.wicket_no} (${w.over})</span>`
+            ).join('');
+        }
+    }
 
     const presetVal = data.field_setup || 'normal';
     document.getElementById('stadiumPresetBadge').textContent = `SETUP: ${presetVal.toUpperCase()}`;

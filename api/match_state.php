@@ -282,6 +282,62 @@ try {
     $activeNonStrikerId = (int)($lastBall['non_striker_id'] ?? $match['non_striker_id'] ?? 0);
     $activeBowlerId = (int)($lastBall['bowler_id'] ?? $match['bowler_id'] ?? 0);
 
+    // Fall of Wickets timeline, Phase Breakdown (Powerplay / Middle / Death), and live Win Probability
+    $fallOfWickets = [];
+    $phases = [
+        'powerplay' => ['label' => 'Powerplay', 'runs' => 0, 'wickets' => 0, 'balls' => 0],
+        'middle' => ['label' => 'Middle', 'runs' => 0, 'wickets' => 0, 'balls' => 0],
+        'death' => ['label' => 'Death', 'runs' => 0, 'wickets' => 0, 'balls' => 0],
+    ];
+    $totalOversMatch = max(1, (int)($match['overs_limit'] ?? $match['total_overs'] ?? 20));
+    $ppEnd = max(1, (int)floor($totalOversMatch * 0.3));
+    $midEnd = max($ppEnd + 1, (int)floor($totalOversMatch * 0.75));
+    $runCum = 0;
+    $wktCum = 0;
+    foreach ($historyBalls as $b) {
+        $ovNum = (int)($b['over_number'] ?? 0);
+        $bRuns = (int)($b['total_runs'] ?? 0);
+        $runCum += $bRuns;
+        $isLegalB = !in_array((string)($b['extra_type'] ?? 'none'), ['wide', 'no_ball'], true);
+        $phaseKey = $ovNum < $ppEnd ? 'powerplay' : ($ovNum < $midEnd ? 'middle' : 'death');
+        $phases[$phaseKey]['runs'] += $bRuns;
+        if ($isLegalB) $phases[$phaseKey]['balls']++;
+        if (!empty($b['is_wicket'])) {
+            $wktCum++;
+            $phases[$phaseKey]['wickets']++;
+            $fallOfWickets[] = [
+                'wicket_no' => $wktCum,
+                'score' => $runCum,
+                'over' => ((int)$b['over_number']) . '.' . ((int)$b['ball_number']),
+            ];
+        }
+    }
+    foreach ($phases as &$ph) {
+        $ph['overs'] = intdiv($ph['balls'], 6) . '.' . ($ph['balls'] % 6);
+        $ph['run_rate'] = $ph['balls'] > 0 ? round($ph['runs'] / ($ph['balls'] / 6), 2) : 0.0;
+    }
+    unset($ph);
+
+    // Simple heuristic Win Probability for batting team (0..100)
+    $wicketsLost = (int)($score['wickets'] ?? 0);
+    $wicketsLimit = max(1, (int)($match['wickets_limit'] ?? 10));
+    if ($innings === 2 && $target !== null) {
+        if ($runsNeeded !== null && $runsNeeded <= 0) {
+            $winProbBat = 100;
+        } elseif ($wicketsLost >= $wicketsLimit || (($overs * 6) + $balls) >= ($totalOversMatch * 6)) {
+            $winProbBat = ($runsNeeded === 1) ? 50 : 0;
+        } else {
+            $wktsInHandRatio = ($wicketsLimit - $wicketsLost) / $wicketsLimit;
+            $rateRatio = $rrr > 0 ? ($runRate / $rrr) : 2.0;
+            $winProbBat = (int)round(min(97, max(3, (50 * min(1.8, $rateRatio) * (0.45 + 0.55 * $wktsInHandRatio)))));
+        }
+    } else {
+        $parNow = max(1, (($overs * 6) + $balls) * (7.5 / 6));
+        $scoringFactor = ((int)$score['total_runs']) / $parNow;
+        $wktsInHand = ($wicketsLimit - $wicketsLost) / $wicketsLimit;
+        $winProbBat = (int)round(min(90, max(10, 35 + ($scoringFactor * 22) + ($wktsInHand * 18) - 18)));
+    }
+
     $response = [
         'setup_complete' => true,
         'match_id' => $match_id,
@@ -290,6 +346,12 @@ try {
         'innings' => $innings,
         'field_setup' => $match['field_setup'] ?? 'normal',
         'last_ball_details' => $lastBallDetails,
+        'fall_of_wickets' => $fallOfWickets,
+        'phases' => array_values($phases),
+        'win_probability' => [
+            'batting_pct' => $winProbBat,
+            'bowling_pct' => 100 - $winProbBat,
+        ],
         'graph_worm' => $graphData,
         'graph_run_rate' => [
             'labels' => $overLabels,

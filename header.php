@@ -56,8 +56,10 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Stats & Tools</a>
               <ul class="dropdown-menu dropdown-menu-dark">
+                <li><a class="dropdown-item" href="<?= h(url_for('tournament.php')) ?>"><i class="fas fa-sitemap text-success me-2"></i>Tournament Hub</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('records.php')) ?>"><i class="fas fa-trophy text-warning me-2"></i>Records & Hall of Fame</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('head_to_head.php')) ?>"><i class="fas fa-user-friends text-info me-2"></i>Head-to-Head Matchups</a></li>
+                <li><a class="dropdown-item" href="<?= h(url_for('compare_players.php')) ?>"><i class="fas fa-balance-scale text-primary me-2"></i>Compare Players</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('mom.php')) ?>"><i class="fas fa-medal text-success me-2"></i>Man of the Match</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('points_system.php')) ?>"><i class="fas fa-sliders-h text-light me-2"></i>Points Rules</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('export.php?type=leaderboard')) ?>"><i class="fas fa-file-csv text-success me-2"></i>Export Leaderboard CSV</a></li>

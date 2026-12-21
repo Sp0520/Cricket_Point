@@ -1883,9 +1883,29 @@ class CricketField3D {
             finalZ = 14.0;
             finalY = 0.95;
         } else {
-            bounceZ = 2.2;
-            const angle = this.getShotAngleForRuns(runs);
-            const distance = runs >= 6 ? 76 : (runs === 4 ? 56 : (runs >= 5 ? 48 : (runs === 3 ? 43 : (runs === 2 ? 28 : 17))));
+            // Use real tapped pitch coordinates when available (0..100 mapped onto pitch strip)
+            if (ballDetails.pitch_x !== null && ballDetails.pitch_x !== undefined && ballDetails.pitch_x !== '' &&
+                ballDetails.pitch_y !== null && ballDetails.pitch_y !== undefined && ballDetails.pitch_y !== '') {
+                const px = Math.min(100, Math.max(0, Number(ballDetails.pitch_x)));
+                const py = Math.min(100, Math.max(0, Number(ballDetails.pitch_y)));
+                bounceX = ((px - 50) / 50) * 1.35;
+                bounceZ = -8 + (py / 100) * 16.5;
+            } else {
+                bounceZ = 2.2;
+            }
+
+            // Use real tapped Wagon Wheel shot angle/distance when available
+            let angle;
+            let distance;
+            if (ballDetails.shot_angle !== null && ballDetails.shot_angle !== undefined && ballDetails.shot_angle !== '' &&
+                ballDetails.shot_distance !== null && ballDetails.shot_distance !== undefined && ballDetails.shot_distance !== '') {
+                angle = ((Number(ballDetails.shot_angle) - 90) * Math.PI) / 180;
+                const pct = Math.min(100, Math.max(12, Number(ballDetails.shot_distance)));
+                distance = (pct / 100) * (runs >= 6 ? 78 : 60);
+            } else {
+                angle = this.getShotAngleForRuns(runs);
+                distance = runs >= 6 ? 76 : (runs === 4 ? 56 : (runs >= 5 ? 48 : (runs === 3 ? 43 : (runs === 2 ? 28 : 17))));
+            }
             finalX = Math.cos(angle) * distance;
             finalZ = Math.sin(angle) * distance;
             if (runs >= 6) {
