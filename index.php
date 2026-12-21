@@ -24,45 +24,44 @@ $upcomingMatches = fetch_upcoming_matches(6);
 require_once __DIR__ . '/header.php';
 ?>
 
-<div class="cp-card p-4 p-md-5 mb-4">
+<div class="cp-card cp-hero p-4 p-md-5 mb-4">
   <div class="row align-items-center g-4">
     <div class="col-lg-7">
-      <div class="d-flex align-items-center gap-2 mb-3">
-        <span class="badge cp-badge rounded-pill px-3 py-2">Player Performance Points</span>
-        <span class="badge bg-dark border border-success-subtle rounded-pill px-3 py-2">Auto Leaderboard</span>
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+        <span class="badge cp-badge rounded-pill px-3 py-2"><span class="cp-live-dot"></span>Live 3D Broadcast Scoring</span>
+        <span class="badge bg-dark bg-opacity-75 border border-secondary rounded-pill px-3 py-2 text-light">Tournaments · Auctions · NRR</span>
       </div>
-      <h1 class="display-6 fw-bold mb-3">Track runs, wickets, fielding… and rank players automatically.</h1>
-      <p class="cp-muted mb-4">
-        Admin enters match performance. The system calculates points instantly, updates the leaderboard, and selects Man of the Match by highest points.
+      <h1 class="display-5 fw-bold mb-3 lh-sm">Score Every Ball. Watch It Live in <span style="color:var(--cp-green);">3D</span>.</h1>
+      <p class="cp-muted mb-4 fs-6" style="max-width:560px;">
+        Real-time ball-by-ball scoring, checkered 3D stadium replays, automatic fantasy leaderboards, NRR points tables, player auctions, and broadcast-ready OBS overlays.
       </p>
       <div class="d-flex flex-wrap gap-2">
-        <a class="btn btn-cp px-4" href="match_scoreboard.php"><i class="fas fa-vr-cardboard me-1"></i> 3D Live Scoreboard</a>
+        <a class="btn btn-cp px-4 py-2" href="match_scoreboard.php?demo=1"><i class="fas fa-vr-cardboard me-1"></i> Launch 3D Stadium</a>
         <?php if ($isPlayer): ?>
-          <a class="btn btn-outline-light px-4" href="player_dashboard.php">Player Dashboard</a>
+          <a class="btn btn-outline-light px-4 py-2" href="player_dashboard.php"><i class="fas fa-gauge-high me-1"></i> My Dashboard</a>
+        <?php else: ?>
+          <a class="btn btn-outline-light px-4 py-2" href="register.php"><i class="fas fa-user-plus me-1"></i> Join as Player</a>
         <?php endif; ?>
-        <a class="btn btn-outline-light px-4" href="leaderboard.php">View Leaderboard</a>
-        <a class="btn btn-outline-light px-4" href="matches.php">Match List</a>
-        <a class="btn btn-outline-success px-4" href="register.php">Player Registration</a>
-        <?php if (!$u): ?>
-          <a class="btn btn-outline-secondary px-4" href="login.php">Login</a>
-        <?php endif; ?>
+        <a class="btn btn-outline-success px-4 py-2" href="points_table.php"><i class="fas fa-table me-1"></i> Points Table</a>
+        <a class="btn btn-outline-info px-4 py-2" href="leaderboard.php"><i class="fas fa-crown me-1"></i> Caps &amp; MVP</a>
       </div>
     </div>
     <div class="col-lg-5">
-      <div class="cp-card p-3 border-0">
-        <div class="fw-bold mb-2">Scoring Rules</div>
-        <div class="row g-2 small cp-muted">
-          <div class="col-6">1 run = <span class="text-white fw-semibold">1</span></div>
-          <div class="col-6">1 four = <span class="text-white fw-semibold">4</span></div>
-          <div class="col-6">1 six = <span class="text-white fw-semibold">8</span></div>
-          <div class="col-6">1 wicket = <span class="text-white fw-semibold">10</span></div>
-          <div class="col-6">1 catch = <span class="text-white fw-semibold">6</span></div>
-          <div class="col-6">1 runout = <span class="text-white fw-semibold">6</span></div>
-          <div class="col-6">1 stumping = <span class="text-white fw-semibold">8</span></div>
-          <div class="col-6">1 maiden over = <span class="text-white fw-semibold">12</span></div>
+      <div class="cp-card p-3 p-md-4" style="background:rgba(7,13,17,.68);backdrop-filter:blur(8px);">
+        <div class="d-flex justify-content-between align-items-center mb-3">
+          <div class="fw-bold"><i class="fas fa-bolt text-warning me-2"></i>Classic Points Rules</div>
+          <a href="points_system.php" class="small text-success text-decoration-none">Customize →</a>
         </div>
-        <hr class="border-secondary my-3">
-        <div class="small cp-muted">Theme: dark + green cricket vibe, fully responsive.</div>
+        <div class="row g-2">
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">1 Run</span><span class="badge bg-success bg-opacity-25 text-success">+1</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Four</span><span class="badge bg-primary bg-opacity-25 text-info">+4</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Six</span><span class="badge bg-success bg-opacity-25 text-success">+8</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Wicket</span><span class="badge bg-danger bg-opacity-25 text-danger">+10</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Catch</span><span class="badge bg-warning bg-opacity-25 text-warning">+6</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Runout</span><span class="badge bg-warning bg-opacity-25 text-warning">+6</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Stumping</span><span class="badge bg-info bg-opacity-25 text-info">+8</span></div></div>
+          <div class="col-6"><div class="cp-rule-chip"><span class="cp-muted">Maiden</span><span class="badge bg-light bg-opacity-10 text-white">+12</span></div></div>
+        </div>
       </div>
     </div>
   </div>
