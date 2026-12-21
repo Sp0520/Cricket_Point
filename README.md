@@ -1,6 +1,6 @@
 # Cricket Points Management System (CPMS)
 
-A professional, broadcast-style cricket scoring, live analytics, and fantasy points management platform. This system features an interactive, real-time **3D Cricket Field Simulator** beside a glassmorphism dark-themed scoreboard.
+A full-featured, broadcast-style cricket scoring, tournament management, auction, analytics, and fantasy points platform powered by PHP 8.2, MySQL, Three.js, GSAP, Chart.js, Bootstrap 5, and PWA offline support.
 
 🔗 **Live Link:** [https://cricket-point.onrender.com](https://cricket-point.onrender.com)
 
@@ -8,100 +8,50 @@ A professional, broadcast-style cricket scoring, live analytics, and fantasy poi
 
 ## 🌟 Key Features
 
-### 1. 3D Live Field Simulator
-* **Interactive 3D Arena**: Beautifully detailed 3D stadium built with **Three.js** featuring pitch creases, boundary rope, ad-boards, wickets, and floodlights.
-* **Fielder Presets**: Admins can configure fielder setups (**Powerplay**, **Normal**, **Defensive**, **Attacking**, **Custom**). Fielders glide smoothly into new coordinates using **GSAP** transition tweens.
-* **Physics-based Animations**: Live-triggered animations for:
-  - Bowler run-up and 360-degree arm rotation.
-  - White ball parabolic trajectory lines showing release, bounce, impact, and final points (fades in 3s).
-  - Shot execution (defends, soft singles, boundaries, and sixes) with fielders chasing the ball and batsmen running.
-  - Wickets falling: Stumps shatter and bails fly on bowled-out wickets, accompanied by a flashing red "OUT!" alert.
-* **Interactive Cameras**: Five smooth camera views (Broadcast, Bowler, Striker, Top, and Free camera) to view the simulator from different angles.
-* **Automatic Over Swaps**: The entire stadium group rotates 180 degrees at the end of each over to simulate the camera switching ends.
+### 1. Realistic 3D Live Stadium (`match_scoreboard.php`, `js/cricket_field.js`)
+* **Broadcast Stadium:** Checkered mowed turf with roughness map, 5-strip central square, bump-mapped clay pitch with footmarks, rounded blue/white Toblerone boundary cushions, 2 team dugouts, stepped seating bowl texture, 24 cantilevered steel roof trusses, tension canopy roof, floodlight bloom halos, moon & clouds.
+* **Day / Sunset / Night Modes:** Cycle between bright Day, Golden Hour Sunset, and floodlit Night.
+* **Articulated Players & Umpires:** Batsmen/wicketkeeper helmets with grilles, pads, jersey numbers on backs, and 2 umpires with animated signals (**SIX**, **FOUR**, **OUT**, **WIDE**).
+* **Real Shot Physics & Highlights:** Reads tapped `shot_angle`, `shot_distance`, `pitch_x`, and `pitch_y` coordinates; includes **Replay Ball**, **Last 6 Reel**, camera shake on big moments, speed radar readout, Stadium Audio FX, and Web Speech API voice commentary.
+* **Live Analytics & Fan Zone:** SSE live stream (`api/match_stream.php`), Win Probability bar, Powerplay/Middle/Death phase breakdown, Fall of Wickets pills, Worm & Run Rate charts, floating fan reactions, and live winner poll.
 
-### 2. Modern Glassmorphic Scoreboard
-* **Real-Time Data**: Polls state every 3s via AJAX `/api/match_state.php` without page reloads.
-* **Live Stats**: Displays Team score, Overs, Run Rates (CRR, RRR), Batsmen details, Bowler figures, and Partnership metrics.
-* **Timeline**: Interactive ball timeline showing color-coded run badges and a pulsing red **FREE HIT** badge on No Balls.
-* **Worm and Run Rate Graphs**: Custom neon statistics drawn by **Chart.js** showing cumulative runs (comparing Innings 1 and Innings 2) and runs scored per over.
-* **Live commentary log**: Automatic generator displaying descriptions of match occurrences.
+### 2. Scoring, Tournament & Auction Suite
+* **Live Scoring + Wagon Pad (`admin/scoring/live_scoring.php`):** Keyboard shortcuts (`0–6`, `W`, `U`, `R`), one-tap shot & pitch coordinate pad, and offline ball queue (`js/offline_queue.js`).
+* **Real-Time Unified Engine:** Both `live_scoring.php` and `live_score_board.php` sync deliveries into `ball_by_ball` (plus `migrate_gully_to_bbb.php` for older gully matches).
+* **Ball Editor, DLS & Super Over (`ball_editor.php`):** Edit/delete any past delivery with automatic recalculation, rain-shortened target calculator, and 1-over Super Over launcher.
+* **Tournament Management:** Auto Fixture Generator (`fixture_generator.php`), Multi-Team Squads (`tournament_squads.php`), Points Table / NRR / Projected Knockout Bracket (`points_table.php`), and Public Tournament Hub (`tournament.php`).
+* **Player Auction (`auction_room.php` & `auction_tv.php`):** Purse-based bidding room with auto-squad assignment and read-only live TV spectator board.
+* **Configurable Scoring Rules (`points_system.php`, `points_rules.php`):** Presets (**Classic Club**, **Dream11 Fantasy**, **T10 Blitz**, **Gully**) + per-tournament overrides + one-click **Recalculate Points**.
 
-### 3. Admin Live Scoring Panel
-* Real-time controls to input runs (0-6), extras (Wide, No Ball, Bye, Leg Bye), and wickets.
-* Fielder preset radio buttons and an embedded mini 3D simulation preview.
+### 3. Analytics, Broadcast & Exports
+* **Leaderboard & Caps (`leaderboard.php`):** Filter by tournament, MVP Points, Orange Cap, Purple Cap, Most Sixes, Best Strike Rate.
+* **Records & Matchups:** `records.php`, `head_to_head.php`, `compare_players.php` (Chart.js radar), `wagon_wheel.php`, and upgraded `player.php` (badges + Last-10 form chart).
+* **Broadcast & Sharing:** Transparent **OBS/YouTube overlay** (`obs_overlay.php`), 1080×1080 **WhatsApp/Instagram PNG card** (`share_card.php`), and formula-safe **CSV export** (`export.php`).
 
----
-
-## 🛠️ Technology Stack
-
-* **Frontend**: HTML5, CSS3, JavaScript ES6, Three.js, GSAP, OrbitControls, Chart.js, Bootstrap 5, FontAwesome.
-* **Backend**: PHP 8.x, AJAX.
-* **Database**: MySQL.
-* **Hosting**: Docker, Render.
+### 4. Security, PWA & CI
+* CSRF tokens on forms and APIs, organizer match/tournament ownership checks, login rate limiting + `session_regenerate_id`, hashed single-use password resets (`forgot_password.php` / `reset_password.php`), MIME-verified photo uploads, `.htaccess` blocking sensitive files/folders, and CLI-only debug scripts.
+* PWA service worker (`sw.js`), mobile bottom navigation bar, and Install App prompt.
+* Health check (`api/health.php`), GitHub Actions PHP lint + smoke tests (`.github/workflows/php-lint.yml`, `tests/smoke_test.php`), and optional daily DB backup workflow (`.github/workflows/db-backup.yml`).
 
 ---
 
-## 📂 Project Directory Structure
+## ⚙️ Environment Variables (Render / `.env`)
 
+| Variable | Purpose |
+|---|---|
+| `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASS` *(or `DATABASE_URL`)* | MySQL / TiDB connection |
+| `CLOUDINARY_CLOUD_NAME` + `CLOUDINARY_UPLOAD_PRESET` *(or `CLOUDINARY_API_KEY` + `CLOUDINARY_API_SECRET`)* | Optional persistent cloud photo uploads |
+| `RESEND_API_KEY` *(or `BREVO_API_KEY`)*, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` | Optional HTTPS transactional email for password resets |
+| `RAZORPAY_WEBHOOK_SECRET` | Optional HMAC-SHA256 verification for `api/razorpay_webhook.php` |
+
+---
+
+## 🚀 Setup & Verification
+
+```bash
+# Run pending DB migrations (CLI or visit /run_migration.php as Admin)
+php run_migration.php
+
+# Run automated smoke tests
+php tests/smoke_test.php
 ```
-/
-├── admin/
-│   └── scoring/
-│       ├── setup.php           # Match configuration & setup
-│       └── live_scoring.php    # Admin live scoring panel with 3D preview
-├── api/
-│   ├── ball_entry.php          # Actions handler (runs, wickets, field setups)
-│   ├── match_state.php         # Pulls current score, lineups, timeline, & graphs
-│   ├── player_stats.php        # Query player stats
-│   └── get_team_players.php    # Pulls roster by team ID
-├── database/
-│   ├── cricket_db.php          # Database helper functions
-│   └── points_calculator.php   # Dream11 fantasy points calculator
-├── js/
-│   └── cricket_field.js        # Reusable Three.js 3D Cricket Field simulator
-├── migrations/
-│   └── upgrade_20260401_live_scoring.sql # DB setup schema
-├── match_scoreboard.php        # Redesigned public glassmorphism scoreboard
-├── style.css                   # Custom global CSS styles
-├── render.yaml                 # Render infrastructure deployment setup
-└── Dockerfile                  # PHP-Apache environment configuration
-```
-
----
-
-## 🚀 Installation & Local Setup
-
-### 1. Database Setup
-1. Set up a MySQL database on your local host (e.g. phpMyAdmin / XAMPP).
-2. Import the database schema and seed data:
-   ```bash
-   mysql -u root -p cricket_points < schema.sql
-   ```
-3. Run any pending migration scripts in the `/migrations/` folder.
-
-### 2. Configure Environment
-Create a `.env` file at the root or update `config.php` to define your database credentials:
-```env
-DB_HOST=127.0.0.1
-DB_NAME=cricket_points
-DB_USER=root
-DB_PASS=
-```
-
-### 3. Run Locally (XAMPP)
-1. Move the repository folder into your local web root (e.g., `C:\xampp\htdocs\CricketPoints`).
-2. Start the Apache and MySQL modules inside the XAMPP Control Panel.
-3. Access the Scoreboard page at:
-   `http://localhost/CricketPoints/match_scoreboard.php?match_id=1&innings=1`
-4. Access the Admin scoring panel (Admin role required) at:
-   `http://localhost/CricketPoints/admin/scoring/setup.php`
-
----
-
-## ☁️ Deployment on Render
-
-This project is fully ready for deployment on **Render** as a web service utilizing Docker:
-1. Connect your GitHub repository to Render.
-2. Select **Web Service** as the resource type.
-3. Render will read the `render.yaml` specification and build the environment automatically using the root `Dockerfile`.
-4. Define your `DATABASE_URL` or database credentials in Render's Environment variables.

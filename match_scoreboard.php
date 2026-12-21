@@ -853,6 +853,9 @@ main.cp-container {
                     <button class="btn btn-sm btn-outline-light rounded-pill px-3" onclick="replayLastBall()">
                         <i class="fas fa-rotate-right me-1"></i>Replay Ball
                     </button>
+                    <button class="btn btn-sm btn-outline-info rounded-pill px-3" onclick="replayLastSix()">
+                        <i class="fas fa-film me-1"></i>Last 6 Reel
+                    </button>
                     <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false)">Dot</button>
                     <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(1, false)">1 Run</button>
                     <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(2, false)">2 Runs</button>
@@ -1855,6 +1858,37 @@ function replayLastBall() {
     if (!field3d) return;
     const ball = latestData?.last_ball_details || { id: Date.now(), runs: 4, extra_type: 'none', total_runs: 4, is_wicket: false, wicket_type: 'none' };
     field3d.triggerLiveBallSequence(ball);
+}
+
+let cpReelRunning = false;
+function replayLastSix() {
+    if (!field3d || cpReelRunning) return;
+    const balls = (latestData && Array.isArray(latestData.last_six_balls) && latestData.last_six_balls.length)
+        ? latestData.last_six_balls.slice(-6)
+        : [
+            { runs: 1, extra_type: 'none', is_wicket: false },
+            { runs: 4, extra_type: 'none', is_wicket: false },
+            { runs: 0, extra_type: 'none', is_wicket: false },
+            { runs: 6, extra_type: 'none', is_wicket: false },
+            { runs: 2, extra_type: 'none', is_wicket: false },
+            { runs: 0, extra_type: 'none', is_wicket: true, wicket_type: 'bowled' },
+        ];
+    cpReelRunning = true;
+    balls.forEach((b, idx) => {
+        setTimeout(() => {
+            field3d.triggerLiveBallSequence({
+                id: Date.now() + idx,
+                runs: Number(b.runs || 0),
+                extra_type: b.extra_type || 'none',
+                total_runs: Number(b.total_runs ?? b.runs ?? 0),
+                is_wicket: !!b.is_wicket,
+                wicket_type: b.wicket_type || 'bowled',
+            });
+            if (idx === balls.length - 1) {
+                setTimeout(() => { cpReelRunning = false; }, 2600);
+            }
+        }, idx * 2900);
+    });
 }
 
 function previewShot(runs, isWicket, extraType = 'none') {

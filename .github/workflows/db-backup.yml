@@ -1,0 +1,34 @@
+name: Scheduled DB Backup
+
+on:
+  schedule:
+    - cron: '0 2 * * *' # Daily at 02:00 UTC
+  workflow_dispatch:
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Dump MySQL database if secrets are configured
+        env:
+          DB_HOST: ${{ secrets.DB_HOST }}
+          DB_PORT: ${{ secrets.DB_PORT }}
+          DB_NAME: ${{ secrets.DB_NAME }}
+          DB_USER: ${{ secrets.DB_USER }}
+          DB_PASS: ${{ secrets.DB_PASS }}
+        run: |
+          if [ -z "$DB_HOST" ] || [ -z "$DB_NAME" ] || [ -z "$DB_USER" ]; then
+            echo "Backup secrets not configured; skipping backup."
+            exit 0
+          fi
+          PORT="${DB_PORT:-3306}"
+          mysqldump --single-transaction --ssl-mode=PREFERRED -h "$DB_HOST" -P "$PORT" -u "$DB_USER" -p"$DB_PASS" "$DB_NAME" | gzip > backup.sql.gz
+          echo "Backup created: $(ls -lh backup.sql.gz)"
+
+      - name: Upload backup artifact
+        if: ${{ hashFiles('backup.sql.gz') != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: cricketpoints-db-backup
+          path: backup.sql.gz
+          retention-days: 14

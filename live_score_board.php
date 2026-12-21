@@ -487,6 +487,52 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             $momInfo = sync_gully_state_to_stats($pdo, $formMatchId, $decoded);
 
+            // Real-time bridge: persist latest gully ball delivery into unified `ball_by_ball`
+            try {
+                $lb = is_array($decoded['last_ball_details'] ?? null) ? $decoded['last_ball_details'] : null;
+                if ($lb !== null && !empty($decoded['started'])) {
+                    $bInn = max(1, (int)($decoded['innings'] ?? 1));
+                    $bTotalLegal = max(0, (int)($decoded['balls'] ?? 0));
+                    $bOver = intdiv(max(0, $bTotalLegal - 1), 6);
+                    $bBall = (max(0, $bTotalLegal - 1) % 6) + 1;
+                    $bExtra = (string)($lb['extra_type'] ?? 'none');
+                    if (!in_array($bExtra, ['none', 'wide', 'no_ball', 'bye', 'leg_bye'], true)) $bExtra = 'none';
+                    $bIsLegal = in_array($bExtra, ['wide', 'no_ball'], true) ? 0 : 1;
+                    $bRuns = max(0, (int)($lb['runs'] ?? 0));
+                    $bExtras = in_array($bExtra, ['wide', 'no_ball'], true) ? 1 : 0;
+                    $bIsWkt = !empty($lb['is_wicket']) ? 1 : 0;
+                    $bWktType = $bIsWkt ? (string)($lb['wicket_type'] ?? 'bowled') : 'none';
+                    if (!in_array($bWktType, ['none','bowled','caught','lbw','run_out','stumped','hit_wicket','other'], true)) $bWktType = 'other';
+
+                    $dupChk = $pdo->prepare('SELECT COUNT(*) FROM ball_by_ball WHERE match_id = :mid AND innings = :inn AND over_number = :ov AND ball_number = :bl AND runs_off_bat = :r AND is_wicket = :w');
+                    $dupChk->execute([':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall, ':r' => $bRuns, ':w' => $bIsWkt]);
+                    if ((int)$dupChk->fetchColumn() === 0) {
+                        $pdo->prepare('
+                            INSERT INTO ball_by_ball (
+                                match_id, innings, over_number, ball_number,
+                                bowler_id, striker_id, non_striker_id,
+                                runs_off_bat, extras, extra_type,
+                                is_wicket, wicket_type, total_runs, is_legal
+                            ) VALUES (
+                                :mid, :inn, :ov, :bl,
+                                :bw, :st, :ns,
+                                :rob, :ex, :et,
+                                :iw, :wt, :tot, :leg
+                            )
+                        ')->execute([
+                            ':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall,
+                            ':bw' => ((int)($decoded['bowler_id'] ?? 0)) ?: null,
+                            ':st' => ((int)($decoded['striker_id'] ?? 0)) ?: null,
+                            ':ns' => ((int)($decoded['non_striker_id'] ?? 0)) ?: null,
+                            ':rob' => $bRuns, ':ex' => $bExtras, ':et' => $bExtra,
+                            ':iw' => $bIsWkt, ':wt' => $bWktType, ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
+                        ]);
+                    }
+                }
+            } catch (Throwable $e) {
+                // Non-fatal: keep live gully save smooth even if FK/schema differs
+            }
+
             if ($isAjax) {
                 header('Content-Type: application/json; charset=utf-8');
                 echo json_encode(['success' => true, 'mom' => $momInfo]);

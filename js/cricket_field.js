@@ -1563,6 +1563,28 @@ class CricketField3D {
         stripe.position.y = 1.24;
         bodyGroup.add(stripe);
 
+        // Jersey Number Badge on Player Back
+        const jCanvas = document.createElement('canvas');
+        jCanvas.width = 128;
+        jCanvas.height = 128;
+        const jCtx = jCanvas.getContext('2d');
+        jCtx.clearRect(0, 0, 128, 128);
+        jCtx.fillStyle = isBatting ? '#0f172a' : '#ffffff';
+        jCtx.font = 'bold 74px system-ui, Arial, sans-serif';
+        jCtx.textAlign = 'center';
+        jCtx.textBaseline = 'middle';
+        const numMap = { striker: '18', nonStriker: '45', bowler: '93', keeper: '07' };
+        const fallbackNum = String(((String(id).charCodeAt(0) * 7 + String(id).length * 11) % 89) + 10);
+        jCtx.fillText(numMap[id] || fallbackNum, 64, 68);
+        const jTex = new THREE.CanvasTexture(jCanvas);
+        const jPlane = new THREE.Mesh(
+            new THREE.PlaneGeometry(0.3, 0.3),
+            new THREE.MeshBasicMaterial({ map: jTex, transparent: true, depthWrite: false })
+        );
+        jPlane.position.set(0, 1.12, -0.27);
+        jPlane.rotation.y = Math.PI;
+        bodyGroup.add(jPlane);
+
         // 4. Head + Helmet / Cap
         const headGroup = new THREE.Group();
         headGroup.position.y = 1.66;
