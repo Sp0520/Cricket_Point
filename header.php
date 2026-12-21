@@ -53,8 +53,22 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('leaderboard.php')) ?>">Leaderboard</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('points_table.php')) ?>">Points Table</a></li>
             <li class="nav-item"><a class="nav-link" href="<?= h(url_for('matches.php')) ?>">Matches</a></li>
-            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('mom.php')) ?>">Man of the Match</a></li>
-            <li class="nav-item"><a class="nav-link" href="<?= h(url_for('points_system.php')) ?>">Points Rules</a></li>
+            <li class="nav-item dropdown">
+              <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Stats & Tools</a>
+              <ul class="dropdown-menu dropdown-menu-dark">
+                <li><a class="dropdown-item" href="<?= h(url_for('records.php')) ?>"><i class="fas fa-trophy text-warning me-2"></i>Records & Hall of Fame</a></li>
+                <li><a class="dropdown-item" href="<?= h(url_for('head_to_head.php')) ?>"><i class="fas fa-user-friends text-info me-2"></i>Head-to-Head Matchups</a></li>
+                <li><a class="dropdown-item" href="<?= h(url_for('mom.php')) ?>"><i class="fas fa-medal text-success me-2"></i>Man of the Match</a></li>
+                <li><a class="dropdown-item" href="<?= h(url_for('points_system.php')) ?>"><i class="fas fa-sliders-h text-light me-2"></i>Points Rules</a></li>
+                <li><a class="dropdown-item" href="<?= h(url_for('export.php?type=leaderboard')) ?>"><i class="fas fa-file-csv text-success me-2"></i>Export Leaderboard CSV</a></li>
+                <?php if ($isAdmin || $isOrganizer): ?>
+                  <li><hr class="dropdown-divider"></li>
+                  <li><a class="dropdown-item" href="<?= h(url_for('fixture_generator.php')) ?>"><i class="fas fa-calendar-alt text-info me-2"></i>Fixture Generator</a></li>
+                  <li><a class="dropdown-item" href="<?= h(url_for('tournament_squads.php')) ?>"><i class="fas fa-users text-success me-2"></i>Tournament Squads</a></li>
+                  <li><a class="dropdown-item" href="<?= h(url_for('auction_room.php')) ?>"><i class="fas fa-gavel text-warning me-2"></i>Player Auction Room</a></li>
+                <?php endif; ?>
+              </ul>
+            </li>
             <?php if ($isAdmin): ?>
               <li class="nav-item"><a class="nav-link" href="<?= h(url_for('admin.php')) ?>">Admin</a></li>
             <?php endif; ?>

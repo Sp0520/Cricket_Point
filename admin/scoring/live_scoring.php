@@ -114,8 +114,14 @@ require_once __DIR__ . '/../../header.php';
                     <a href="setup.php?match_id=<?= $match_id ?>" class="btn btn-sm btn-warning w-100 mb-2">
                         <i class="fas fa-cog"></i> Configure
                     </a>
-                    <a href="../../live_score_board.php" class="btn btn-sm btn-secondary w-100">
+                    <a href="../../live_score_board.php" class="btn btn-sm btn-secondary w-100 mb-2">
                         <i class="fas fa-eye"></i> View Scoreboard
+                    </a>
+                    <a href="../../ball_editor.php?match_id=<?= $match_id ?>&innings=<?= $innings ?>" class="btn btn-sm btn-outline-warning w-100 mb-2">
+                        <i class="fas fa-edit"></i> Edit Past Balls / DLS
+                    </a>
+                    <a href="../../wagon_wheel.php?match_id=<?= $match_id ?>&innings=<?= $innings ?>" class="btn btn-sm btn-outline-success w-100">
+                        <i class="fas fa-crosshairs"></i> View Wagon Wheel
                     </a>
                     <div id="syncStatusBadge" class="mt-2 small text-center py-1 rounded bg-success bg-opacity-10 text-success border border-success border-opacity-25">
                         <i class="fas fa-wifi me-1"></i> Online · Ready
@@ -166,6 +172,25 @@ require_once __DIR__ . '/../../header.php';
                 </div>
 
                 <hr class="my-3">
+
+                <!-- Optional One-Tap Wagon Wheel & Pitch Map Pad -->
+                <div class="mb-3 p-2 rounded border border-secondary bg-dark bg-opacity-50">
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="small fw-semibold text-success"><i class="fas fa-crosshairs me-1"></i>Tap Shot & Pitch (Optional)</span>
+                        <button type="button" class="btn btn-link btn-sm text-secondary p-0 text-decoration-none" onclick="clearSpatialPad()">Clear</button>
+                    </div>
+                    <div class="d-flex justify-content-around align-items-center gap-2">
+                        <div class="text-center">
+                            <canvas id="scorerWagonPad" width="110" height="110" style="border-radius:50%;cursor:crosshair;border:1px solid rgba(255,255,255,0.2);"></canvas>
+                            <div id="wagonCoordLabel" class="small cp-muted" style="font-size:10px;">Shot: none</div>
+                        </div>
+                        <div class="text-center">
+                            <canvas id="scorerPitchPad" width="84" height="110" style="border-radius:8px;cursor:crosshair;border:1px solid rgba(255,255,255,0.2);"></canvas>
+                            <div id="pitchCoordLabel" class="small cp-muted" style="font-size:10px;">Pitch: none</div>
+                        </div>
+                    </div>
+                    <input type="text" id="ballCommentary" class="form-control form-control-sm mt-2" maxlength="255" placeholder="Optional commentary note...">
+                </div>
 
                 <!-- Scoring Buttons -->
                 <div class="scoring-buttons mb-3">
@@ -492,6 +517,109 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 });
 
+let selectedShotAngle = null;
+let selectedShotDistance = null;
+let selectedPitchX = null;
+let selectedPitchY = null;
+
+function drawScorerPads() {
+    const wc = document.getElementById('scorerWagonPad');
+    if (wc) {
+        const ctx = wc.getContext('2d');
+        const cx = wc.width / 2, cy = wc.height / 2, r = wc.width * 0.48;
+        ctx.clearRect(0, 0, wc.width, wc.height);
+        ctx.fillStyle = '#114429';
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(cx, cy, r - 3, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath(); ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#c8a97e';
+        ctx.fillRect(cx - 3, cy - 10, 6, 20);
+        if (selectedShotAngle !== null && selectedShotDistance !== null) {
+            const rad = (selectedShotAngle - 90) * Math.PI / 180;
+            const d = (selectedShotDistance / 100) * (r - 4);
+            const tx = cx + Math.cos(rad) * d;
+            const ty = cy + Math.sin(rad) * d;
+            ctx.strokeStyle = '#facc15';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(tx, ty); ctx.stroke();
+            ctx.fillStyle = '#facc15';
+            ctx.beginPath(); ctx.arc(tx, ty, 4, 0, Math.PI * 2); ctx.fill();
+        }
+    }
+    const pc = document.getElementById('scorerPitchPad');
+    if (pc) {
+        const ctx = pc.getContext('2d');
+        ctx.clearRect(0, 0, pc.width, pc.height);
+        ctx.fillStyle = '#0e331f';
+        ctx.fillRect(0, 0, pc.width, pc.height);
+        ctx.fillStyle = '#c8a97e';
+        ctx.fillRect(pc.width * 0.18, 6, pc.width * 0.64, pc.height - 12);
+        ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(pc.width * 0.18, 18); ctx.lineTo(pc.width * 0.82, 18); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(pc.width * 0.18, pc.height - 18); ctx.lineTo(pc.width * 0.82, pc.height - 18); ctx.stroke();
+        if (selectedPitchX !== null && selectedPitchY !== null) {
+            const px = pc.width * 0.18 + (selectedPitchX / 100) * (pc.width * 0.64);
+            const py = 6 + (selectedPitchY / 100) * (pc.height - 12);
+            ctx.fillStyle = '#38bdf8';
+            ctx.beginPath(); ctx.arc(px, py, 5, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#0b1114'; ctx.lineWidth = 1.5; ctx.stroke();
+        }
+    }
+}
+
+function clearSpatialPad() {
+    selectedShotAngle = null;
+    selectedShotDistance = null;
+    selectedPitchX = null;
+    selectedPitchY = null;
+    const wl = document.getElementById('wagonCoordLabel');
+    const pl = document.getElementById('pitchCoordLabel');
+    if (wl) wl.textContent = 'Shot: none';
+    if (pl) pl.textContent = 'Pitch: none';
+    drawScorerPads();
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const wc = document.getElementById('scorerWagonPad');
+    if (wc) {
+        wc.addEventListener('click', (e) => {
+            const rect = wc.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (wc.width / rect.width);
+            const y = (e.clientY - rect.top) * (wc.height / rect.height);
+            const cx = wc.width / 2, cy = wc.height / 2, r = wc.width * 0.48 - 4;
+            const dx = x - cx, dy = y - cy;
+            const angle = ((Math.atan2(dy, dx) * 180 / Math.PI) + 90 + 360) % 360;
+            const dist = Math.min(100, Math.round((Math.sqrt(dx * dx + dy * dy) / r) * 100));
+            selectedShotAngle = Math.round(angle * 10) / 10;
+            selectedShotDistance = dist;
+            const wl = document.getElementById('wagonCoordLabel');
+            if (wl) wl.textContent = `${selectedShotAngle}° · ${dist}%`;
+            drawScorerPads();
+        });
+    }
+    const pc = document.getElementById('scorerPitchPad');
+    if (pc) {
+        pc.addEventListener('click', (e) => {
+            const rect = pc.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * (pc.width / rect.width);
+            const y = (e.clientY - rect.top) * (pc.height / rect.height);
+            const px = Math.min(100, Math.max(0, Math.round(((x - pc.width * 0.18) / (pc.width * 0.64)) * 100)));
+            const py = Math.min(100, Math.max(0, Math.round(((y - 6) / (pc.height - 12)) * 100)));
+            selectedPitchX = px;
+            selectedPitchY = py;
+            const pl = document.getElementById('pitchCoordLabel');
+            if (pl) pl.textContent = `x:${px} y:${py}`;
+            drawScorerPads();
+        });
+    }
+    drawScorerPads();
+});
+
 const CP_API_BASE = '../../api';
 
 function postBallEntry(formData, onSuccess) {
@@ -535,8 +663,22 @@ function recordBall(runs, extraType = 'none') {
     formData.append('runs', runs);
     formData.append('extra_type', extraType);
     formData.append('extra_runs', extraType !== 'none' ? (runs || 1) : 0);
+    if (selectedShotAngle !== null && selectedShotDistance !== null) {
+        formData.append('shot_angle', selectedShotAngle);
+        formData.append('shot_distance', selectedShotDistance);
+    }
+    if (selectedPitchX !== null && selectedPitchY !== null) {
+        formData.append('pitch_x', selectedPitchX);
+        formData.append('pitch_y', selectedPitchY);
+    }
+    const commEl = document.getElementById('ballCommentary');
+    if (commEl && commEl.value.trim() !== '') {
+        formData.append('commentary', commEl.value.trim());
+    }
 
     postBallEntry(formData, (data) => {
+        clearSpatialPad();
+        if (commEl) commEl.value = '';
         showMessage(data.queued ? data.message : 'Ball recorded!');
         if (!data.queued) refreshScoreboard();
     });

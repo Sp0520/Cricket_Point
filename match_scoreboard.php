@@ -705,6 +705,9 @@ main.cp-container {
                 <button type="button" id="sfxToggleBtn" class="btn btn-sm btn-outline-secondary text-light" onclick="toggleStadiumSfx(this)" title="Toggle Stadium Audio FX">
                     <i class="fas fa-volume-mute"></i>
                 </button>
+                <button type="button" id="voiceToggleBtn" class="btn btn-sm btn-outline-secondary text-light" onclick="window.CPFanBar && CPFanBar.toggleVoice(this)" title="Toggle Live Voice Commentary">
+                    <i class="fas fa-microphone-slash"></i>
+                </button>
                 <a href="match_scoreboard.php?demo=1" class="btn btn-sm btn-outline-info">
                     <i class="fas fa-vr-cardboard me-1"></i>3D Demo
                 </a>
@@ -1025,6 +1028,37 @@ main.cp-container {
         <!-- Right Column: 2D Ground Tactical Radar & Lineups -->
         <div class="col-12 col-xl-4">
             <div class="row g-3">
+                <!-- Live Fan Reactions & Winner Poll -->
+                <?php if (!$isDemoMode && $match_id > 0): ?>
+                <div class="col-12 col-md-6 col-xl-12">
+                    <div class="card glass-card p-3">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h6 class="fw-bold mb-0 text-white"><i class="fas fa-fire text-warning me-1"></i> Fan Zone</h6>
+                            <div class="d-flex gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'four')">4️⃣</button>
+                                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'six')">6️⃣</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'wicket')">💥</button>
+                                <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'fire')">🔥</button>
+                                <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'clap')">👏</button>
+                            </div>
+                        </div>
+                        <div class="small cp-muted mb-2">Who wins this match?</div>
+                        <div class="d-flex gap-2 mb-2">
+                            <button type="button" class="btn btn-sm btn-outline-success flex-fill" onclick="CPFanBar.vote(<?= $match_id ?>, 'team_a')">Team A</button>
+                            <button type="button" class="btn btn-sm btn-outline-info flex-fill" onclick="CPFanBar.vote(<?= $match_id ?>, 'team_b')">Team B</button>
+                        </div>
+                        <div class="progress" style="height: 10px; background: rgba(255,255,255,0.08);">
+                            <div id="cpPollBarA" class="progress-bar bg-success" style="width:50%"></div>
+                            <div id="cpPollBarB" class="progress-bar bg-info" style="width:50%"></div>
+                        </div>
+                        <div class="d-flex justify-content-between small mt-1 cp-muted">
+                            <span id="cpPollPctA">50%</span>
+                            <span id="cpPollPctB">50%</span>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
                 <!-- 2D Tactical Radar -->
                 <div class="col-12 col-md-6 col-xl-12">
                     <div class="card glass-card p-3 h-100">
@@ -1276,6 +1310,9 @@ function initScoreboardRefresh() {
         } catch (e) {}
     }
     setInterval(refreshScoreboard, 6000);
+    if (window.CPFanBar && !isDemoMode && matchId > 0) {
+        CPFanBar.startPolling(matchId);
+    }
 }
 
 function refreshScoreboard() {
@@ -1440,10 +1477,20 @@ function applyMatchData(data) {
         lastRecordedBallId = data.last_ball_details.id;
         if (isNewBall) {
             triggerCommentaryLog(data.last_ball_details, data.next_striker, data.bowler);
-            if (data.last_ball_details.is_wicket) playStadiumTone('wicket');
-            else if (Number(data.last_ball_details.runs_off_bat || data.last_ball_details.runs || 0) === 6) playStadiumTone('six');
-            else if (Number(data.last_ball_details.runs_off_bat || data.last_ball_details.runs || 0) === 4) playStadiumTone('four');
-            else playStadiumTone('tick');
+            const _runsOff = Number(data.last_ball_details.runs_off_bat || data.last_ball_details.runs || 0);
+            if (data.last_ball_details.is_wicket) {
+                playStadiumTone('wicket');
+                if (window.CPFanBar) CPFanBar.speak('Wicket! What a delivery!');
+            } else if (_runsOff === 6) {
+                playStadiumTone('six');
+                if (window.CPFanBar) CPFanBar.speak('Massive six!');
+            } else if (_runsOff === 4) {
+                playStadiumTone('four');
+                if (window.CPFanBar) CPFanBar.speak('Four runs! Glorious boundary.');
+            } else {
+                playStadiumTone('tick');
+                if (window.CPFanBar) CPFanBar.speak(_runsOff === 0 ? 'Dot ball.' : `${_runsOff} run${_runsOff > 1 ? 's' : ''}.`);
+            }
         }
     }
 }
@@ -1890,4 +1937,5 @@ function setupRadarClick() {
 }
 </script>
 
+<script src="js/voice_and_reactions.js"></script>
 <?php require_once __DIR__ . '/footer.php'; ?>

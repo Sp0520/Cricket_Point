@@ -36,6 +36,10 @@ if (!isset($_SESSION[$sessionKey])) {
     ];
 }
 
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token();
+}
+
 // HANDLE: Start team creation (Step 1)
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'start_team_creation') {
     $teamName = trim((string)($_POST['team_name'] ?? ''));
@@ -352,6 +356,7 @@ require_once __DIR__ . '/header.php';
           <div class="cp-muted small mb-4">Fill in your team details below. After submission, you'll add players to your team.</div>
 
           <form method="post" class="row g-3">
+            <?= csrf_field() ?>
             <input type="hidden" name="action" value="start_team_creation">
 
             <div class="col-12">
@@ -407,6 +412,7 @@ require_once __DIR__ . '/header.php';
 
           <!-- ADD PLAYER FORM -->
           <form method="post" class="row g-3 mb-4 p-3 bg-light border rounded">
+            <?= csrf_field() ?>
             <input type="hidden" name="action" value="add_temp_player">
             <h5 class="col-12">Add a Player</h5>
 
@@ -459,6 +465,7 @@ require_once __DIR__ . '/header.php';
                         <td><?= !empty($player['jersey']) ? (int)$player['jersey'] : '—' ?></td>
                         <td class="text-center">
                           <form method="post" class="d-inline">
+                            <?= csrf_field() ?>
                             <input type="hidden" name="action" value="remove_temp_player">
                             <input type="hidden" name="player_index" value="<?= $idx ?>">
                             <button class="btn btn-sm btn-danger" type="submit" title="Remove player">✕</button>
@@ -479,6 +486,7 @@ require_once __DIR__ . '/header.php';
             <?php $playerCount = count($_SESSION[$sessionKey]['players']); ?>
             <?php if ($playerCount >= 3): ?>
               <form method="post">
+                <?= csrf_field() ?>
                 <input type="hidden" name="action" value="finalize_team_creation">
                 <button class="btn btn-success btn-lg" type="submit">
                   ✓ Create Team with <?= $playerCount ?> Players
@@ -491,6 +499,7 @@ require_once __DIR__ . '/header.php';
             <?php endif; ?>
 
             <form method="post" class="mt-2">
+              <?= csrf_field() ?>
               <input type="hidden" name="action" value="cancel_team_creation">
               <button class="btn btn-outline-secondary" type="submit">Cancel & Go Back</button>
             </form>

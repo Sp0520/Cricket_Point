@@ -12,6 +12,7 @@ if (is_logged_in()) {
 $err = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token();
     $name = trim((string)($_POST['name'] ?? ''));
     $email = strtolower(trim((string)($_POST['email'] ?? '')));
     $pass = (string)($_POST['password'] ?? '');
@@ -79,6 +80,7 @@ require_once __DIR__ . '/header.php';
       <?php endif; ?>
 
       <form method="post" class="row g-3">
+        <?= csrf_field() ?>
         <div class="col-12">
           <label class="form-label">Full name *</label>
           <input data-autofocus class="form-control" name="name" value="<?= h($_POST['name'] ?? '') ?>" required>

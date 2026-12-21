@@ -191,44 +191,49 @@ class FantasyPointsCalculator
         $balls_bowled = (int)$stats['balls_bowled'];
         $is_out = (int)$stats['is_out'];
 
-        // Determine if duck (out on 0 runs)
-        $is_duck = ($runs === 0 && $is_out === 1);
+        // Use unified configurable scoring rules (respecting tournament overrides)
+        require_once dirname(__DIR__) . '/points_rules.php';
+        $tournamentId = null;
+        try {
+            $tSt = $pdo->prepare('SELECT tournament_id FROM matches WHERE id = :mid LIMIT 1');
+            $tSt->execute([':mid' => $match_id]);
+            $tVal = $tSt->fetchColumn();
+            if ($tVal !== false && $tVal !== null) {
+                $tournamentId = (int)$tVal;
+            }
+        } catch (Throwable $e) {}
 
-        // Calculate points for batting
-        $batting_points = self::calculate_batsman_points(
-            $runs,
-            $fours,
-            $sixes,
-            $balls_faced,
-            $is_out === 1,
-            $is_duck
-        );
+        $rulesCfg = cp_get_scoring_rules($tournamentId);
+        $bd = cp_calculate_points_breakdown([
+            'runs' => $runs,
+            'balls_faced' => $balls_faced,
+            'fours' => $fours,
+            'sixes' => $sixes,
+            'wickets' => $wickets,
+            'catches' => $catches,
+            'runouts' => $runouts,
+            'stumpings' => $stumpings,
+            'maiden_overs' => $maiden_overs,
+            'runs_conceded' => $runs_conceded,
+            'balls_bowled' => $balls_bowled,
+            'is_out' => $is_out === 1,
+        ], $rulesCfg['rules']);
 
-        // Calculate points for bowling
-        $bowling_points = self::calculate_bowler_points(
-            $wickets,
-            $runs_conceded,
-            $balls_bowled,
-            $maiden_overs
-        );
-
-        // Calculate points for fielding
-        $fielding_points = self::calculate_fielding_points(
-            $catches,
-            $runouts,
-            $stumpings
-        );
-
-        $total_points = $batting_points + $bowling_points + $fielding_points;
+        $batting_points = (int)$bd['batting_pts'];
+        $bowling_points = (int)$bd['bowling_pts'];
+        $fielding_points = (int)$bd['fielding_pts'];
+        $bonus_points = (int)$bd['bonus_pts'];
+        $total_points = (int)$bd['total_pts'];
 
         // Insert or update player points
         $st = $pdo->prepare("
             INSERT INTO player_points (match_id, player_id, innings, batting_pts, bowling_pts, fielding_pts, bonus_pts, total_pts)
-            VALUES (:match_id, :player_id, :innings, :batting_pts, :bowling_pts, :fielding_pts, 0, :total_pts)
+            VALUES (:match_id, :player_id, :innings, :batting_pts, :bowling_pts, :fielding_pts, :bonus_pts, :total_pts)
             ON DUPLICATE KEY UPDATE
                 batting_pts = VALUES(batting_pts),
                 bowling_pts = VALUES(bowling_pts),
                 fielding_pts = VALUES(fielding_pts),
+                bonus_pts = VALUES(bonus_pts),
                 total_pts = VALUES(total_pts),
                 updated_at = CURRENT_TIMESTAMP
         ");
@@ -239,19 +244,22 @@ class FantasyPointsCalculator
             ':batting_pts' => $batting_points,
             ':bowling_pts' => $bowling_points,
             ':fielding_pts' => $fielding_points,
+            ':bonus_pts' => $bonus_points,
             ':total_pts' => $total_points
         ]);
 
-        // Also update the fantasy_points column in player_match_stats
+        // Keep both fantasy_points and points columns synchronized
         $st = $pdo->prepare("
             UPDATE player_match_stats
-            SET fantasy_points = :total_pts
+            SET fantasy_points = :fp,
+                points = :pts
             WHERE match_id = :match_id 
                 AND player_id = :player_id
                 AND innings_number = :innings
         ");
         $st->execute([
-            ':total_pts' => $total_points,
+            ':fp' => $total_points,
+            ':pts' => $total_points,
             ':match_id' => $match_id,
             ':player_id' => $player_id,
             ':innings' => $innings

@@ -12,6 +12,7 @@ $err = '';
 $ok = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token();
     $action = (string)($_POST['action'] ?? '');
 
     if ($action === 'create_team') {
@@ -106,6 +107,7 @@ require_once __DIR__ . '/header.php';
     <div class="cp-card p-4 mb-3">
       <div class="fw-bold mb-2">Create Team</div>
       <form method="post" class="row g-3 align-items-end">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="create_team">
         <div class="col-12 col-md-8">
           <label class="form-label">Team Name *</label>
@@ -120,6 +122,7 @@ require_once __DIR__ . '/header.php';
     <div class="cp-card p-3 p-md-4 mb-3">
       <div class="fw-bold mb-2">Add Member</div>
       <form method="post" class="row g-3 align-items-end">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="add_member">
         <div class="col-12 col-md-5">
           <label class="form-label">Team</label>
@@ -175,6 +178,7 @@ require_once __DIR__ . '/header.php';
                       <div class="d-flex justify-content-between align-items-center gap-2">
                         <div class="fw-semibold"><?= h($m['full_name']) ?></div>
                         <form method="post">
+                          <?= csrf_field() ?>
                           <input type="hidden" name="action" value="remove_member">
                           <input type="hidden" name="player_id" value="<?= (int)$m['player_id'] ?>">
                           <button class="btn btn-sm btn-outline-danger" type="submit">Remove</button>

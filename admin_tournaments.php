@@ -14,6 +14,7 @@ $ok = '';
 $today = (new DateTimeImmutable('today'))->format('Y-m-d');
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token();
     $action = (string)($_POST['action'] ?? '');
 
     if ($action === 'create') {
@@ -172,6 +173,7 @@ $orgShell = is_organizer_user();
     <div class="cp-card p-4 mb-3">
       <div class="fw-bold mb-2">Create Tournament</div>
       <form method="post" class="row g-3">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="create">
 
         <div class="col-12 col-md-6">
@@ -285,6 +287,7 @@ $orgShell = is_organizer_user();
                   </div>
 
                   <form method="post" class="d-flex flex-wrap gap-2 align-items-end">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="action" value="update_registration">
                     <input type="hidden" name="tournament_id" value="<?= (int)$t['id'] ?>">
 
@@ -304,6 +307,7 @@ $orgShell = is_organizer_user();
                   </form>
 
                   <form method="post" class="mt-2">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="action" value="close_registration">
                     <input type="hidden" name="tournament_id" value="<?= (int)$t['id'] ?>">
                     <button class="btn btn-sm btn-outline-danger" type="submit">Close</button>

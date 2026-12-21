@@ -15,6 +15,7 @@ $err = '';
 $ok = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token();
     $name = trim((string)($_POST['name'] ?? ''));
     $email = strtolower(trim((string)($_POST['email'] ?? '')));
     $phoneRaw = trim((string)($_POST['phone'] ?? ''));
@@ -117,6 +118,7 @@ require_once __DIR__ . '/header.php';
       <?php endif; ?>
 
       <form method="post" enctype="multipart/form-data" class="row g-3">
+        <?= csrf_field() ?>
         <div class="col-12">
           <label class="form-label">Full Name *</label>
           <input data-autofocus class="form-control" name="name" value="<?= h($_POST['name'] ?? '') ?>" required>

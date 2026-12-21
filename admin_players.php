@@ -12,6 +12,7 @@ $ok = '';
 
 // Add new player
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add') {
+    require_csrf_token();
     $name = trim((string)($_POST['full_name'] ?? ''));
     if ($name === '') {
         $err = 'Player name is required.';
@@ -25,6 +26,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'add')
 
 // Update player
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update') {
+    require_csrf_token();
     $id = (int)($_POST['id'] ?? 0);
     $name = trim((string)($_POST['full_name'] ?? ''));
     if ($id <= 0 || $name === '') {
@@ -64,6 +66,7 @@ require_once __DIR__ . '/header.php';
     <div class="cp-card p-4 mb-3">
       <div class="fw-bold mb-2">Add Player</div>
       <form method="post" enctype="multipart/form-data" class="row g-3">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="add">
         <div class="col-md-7">
           <label class="form-label">Full Name *</label>
@@ -111,6 +114,7 @@ require_once __DIR__ . '/header.php';
                 <td class="cp-muted">#<?= (int)$p['id'] ?></td>
                 <td>
                   <form method="post" enctype="multipart/form-data" class="row g-2 align-items-end">
+                    <?= csrf_field() ?>
                     <input type="hidden" name="action" value="update">
                     <input type="hidden" name="id" value="<?= (int)$p['id'] ?>">
                     <div class="col-12 col-lg-6">

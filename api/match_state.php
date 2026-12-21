@@ -30,10 +30,14 @@ try {
     $battingTeamId = (int)$match['batting_team_id'];
     $bowlingTeamId = (int)$match['bowling_team_id'];
 
-    // Get all balls history for graphs and last ball details
+    // Get all balls history for graphs and last ball details (include spatial coords if migrated)
+    $hasSpatialCols = has_table_column($pdo, 'ball_by_ball', 'shot_angle');
+    $spatialSelect = $hasSpatialCols
+        ? ', shot_angle, shot_distance, pitch_x, pitch_y, commentary'
+        : '';
     $stHistory = $pdo->prepare("
         SELECT id, over_number, ball_number, bowler_id, striker_id, non_striker_id,
-               runs_off_bat, extras, extra_type, total_runs, is_wicket, wicket_type
+               runs_off_bat, extras, extra_type, total_runs, is_wicket, wicket_type{$spatialSelect}
         FROM ball_by_ball
         WHERE match_id = :match_id AND innings = :innings
         ORDER BY id ASC

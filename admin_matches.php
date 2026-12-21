@@ -18,6 +18,7 @@ ORDER BY team_name
 ")->fetchAll();
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token();
     $name = trim((string)($_POST['match_name'] ?? ''));
     $date = (string)($_POST['match_date'] ?? '');
     $time = trim((string)($_POST['match_time'] ?? ''));
@@ -159,6 +160,7 @@ $orgShell = is_organizer_user();
     <div class="cp-card p-4 mb-3">
       <div class="fw-bold mb-2">Create Match</div>
       <form method="post" class="row g-3">
+        <?= csrf_field() ?>
         <div class="col-md-6">
 <label class="form-label">Team A *</label>
 

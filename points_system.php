@@ -57,35 +57,73 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && $canEdit) {
         }
 
         if ($err === '') {
-            $presetName = (string)($_POST['preset_name'] ?? 'custom');
-            if (!empty($_POST['apply_preset']) && isset($presets[$presetName])) {
-                $rulesData = $presets[$presetName];
+            if (!empty($_POST['recalculate_points'])) {
+                // Recompute points across all matching matches using the saved rules
+                try {
+                    if ($postTid !== null) {
+                        $mSt = $pdo->prepare('SELECT id FROM matches WHERE tournament_id = :tid');
+                        $mSt->execute([':tid' => $postTid]);
+                    } else {
+                        $mSt = $pdo->query('SELECT id FROM matches');
+                    }
+                    $mIds = $mSt ? ($mSt->fetchAll(PDO::FETCH_COLUMN) ?: []) : [];
+                    $activeRuleSet = cp_get_scoring_rules($postTid)['rules'];
+                    $updSt = $pdo->prepare('UPDATE player_match_stats SET points = :pts, fantasy_points = :fp WHERE id = :id');
+                    $recalcCount = 0;
+                    foreach ($mIds as $midVal) {
+                        $midInt = (int)$midVal;
+                        $rowsSt = $pdo->prepare('SELECT * FROM player_match_stats WHERE match_id = :mid');
+                        $rowsSt->execute([':mid' => $midInt]);
+                        foreach ($rowsSt->fetchAll() ?: [] as $sr) {
+                            $bd = cp_calculate_points_breakdown($sr, $activeRuleSet);
+                            $updSt->execute([':pts' => $bd['total_pts'], ':fp' => $bd['total_pts'], ':id' => (int)$sr['id']]);
+                            $recalcCount++;
+                        }
+                        // Refresh Man of the Match for each recalculated match
+                        $momSt = $pdo->prepare('SELECT player_id, SUM(points) AS tot FROM player_match_stats WHERE match_id = :mid GROUP BY player_id ORDER BY tot DESC LIMIT 1');
+                        $momSt->execute([':mid' => $midInt]);
+                        $mom = $momSt->fetch();
+                        if ($mom) {
+                            $pdo->prepare('UPDATE matches SET man_of_match_player_id = :pid, man_of_match_points = :pts WHERE id = :mid')
+                                ->execute([':pid' => (int)$mom['player_id'], ':pts' => (int)$mom['tot'], ':mid' => $midInt]);
+                        }
+                    }
+                    $selectedTid = $postTid;
+                    $msg = "Recalculated points for {$recalcCount} player stat row(s) across " . count($mIds) . ' match(es)!';
+                } catch (Throwable $e) {
+                    $err = 'Recalculation failed: ' . $e->getMessage();
+                }
             } else {
-                $rulesData = [
-                    'run' => (int)($_POST['run'] ?? 1),
-                    'four_bonus' => (int)($_POST['four_bonus'] ?? 4),
-                    'six_bonus' => (int)($_POST['six_bonus'] ?? 8),
-                    'wicket' => (int)($_POST['wicket'] ?? 10),
-                    'catch' => (int)($_POST['catch'] ?? 6),
-                    'runout' => (int)($_POST['runout'] ?? 6),
-                    'stumping' => (int)($_POST['stumping'] ?? 8),
-                    'maiden_over' => (int)($_POST['maiden_over'] ?? 12),
-                    'fifty_bonus' => (int)($_POST['fifty_bonus'] ?? 0),
-                    'hundred_bonus' => (int)($_POST['hundred_bonus'] ?? 0),
-                    'three_wkt_bonus' => (int)($_POST['three_wkt_bonus'] ?? 0),
-                    'five_wkt_bonus' => (int)($_POST['five_wkt_bonus'] ?? 0),
-                    'duck_penalty' => (int)($_POST['duck_penalty'] ?? 0),
-                    'sr_bonus_enabled' => !empty($_POST['sr_bonus_enabled']) ? 1 : 0,
-                    'econ_bonus_enabled' => !empty($_POST['econ_bonus_enabled']) ? 1 : 0,
-                ];
-            }
+                $presetName = (string)($_POST['preset_name'] ?? 'custom');
+                if (!empty($_POST['apply_preset']) && isset($presets[$presetName])) {
+                    $rulesData = $presets[$presetName];
+                } else {
+                    $rulesData = [
+                        'run' => (int)($_POST['run'] ?? 1),
+                        'four_bonus' => (int)($_POST['four_bonus'] ?? 4),
+                        'six_bonus' => (int)($_POST['six_bonus'] ?? 8),
+                        'wicket' => (int)($_POST['wicket'] ?? 10),
+                        'catch' => (int)($_POST['catch'] ?? 6),
+                        'runout' => (int)($_POST['runout'] ?? 6),
+                        'stumping' => (int)($_POST['stumping'] ?? 8),
+                        'maiden_over' => (int)($_POST['maiden_over'] ?? 12),
+                        'fifty_bonus' => (int)($_POST['fifty_bonus'] ?? 0),
+                        'hundred_bonus' => (int)($_POST['hundred_bonus'] ?? 0),
+                        'three_wkt_bonus' => (int)($_POST['three_wkt_bonus'] ?? 0),
+                        'five_wkt_bonus' => (int)($_POST['five_wkt_bonus'] ?? 0),
+                        'duck_penalty' => (int)($_POST['duck_penalty'] ?? 0),
+                        'sr_bonus_enabled' => !empty($_POST['sr_bonus_enabled']) ? 1 : 0,
+                        'econ_bonus_enabled' => !empty($_POST['econ_bonus_enabled']) ? 1 : 0,
+                    ];
+                }
 
-            try {
-                cp_save_scoring_rules($postTid, $presetName, $rulesData, (int)($u['id'] ?? 0));
-                $selectedTid = $postTid;
-                $msg = 'Scoring rules saved successfully!';
-            } catch (Throwable $e) {
-                $err = 'Unable to save rules. Please make sure the latest DB migration has been run.';
+                try {
+                    cp_save_scoring_rules($postTid, $presetName, $rulesData, (int)($u['id'] ?? 0));
+                    $selectedTid = $postTid;
+                    $msg = 'Scoring rules saved successfully!';
+                } catch (Throwable $e) {
+                    $err = 'Unable to save rules. Please make sure the latest DB migration has been run.';
+                }
             }
         }
     }
@@ -246,8 +284,11 @@ require_once __DIR__ . '/header.php';
           </div>
 
           <?php if ($canEdit && ($selectedTid !== null || $isAdmin)): ?>
-            <div class="col-12 mt-3">
+            <div class="col-12 mt-3 d-flex flex-wrap gap-2">
               <button type="submit" class="btn btn-cp px-4"><i class="fas fa-save me-1"></i> Save Custom Rules</button>
+              <button type="submit" name="recalculate_points" value="1" class="btn btn-outline-warning px-4" onclick="return confirm('Recalculate points & Man of the Match for all matching matches using the currently active rules?');">
+                <i class="fas fa-sync-alt me-1"></i> Recalculate Points
+              </button>
             </div>
           <?php else: ?>
             <div class="col-12 mt-2 small cp-muted">Log in as Admin (or tournament Organizer) to customize these rules.</div>
