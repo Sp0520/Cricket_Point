@@ -230,6 +230,7 @@ class CricketField3D {
         this.buildBoundaryAndStadium();
         this.buildJumbotronScoreboard();
         this.buildBall();
+        this.buildUmpires();
         this.setupInitialPlayers();
 
         // Set initial camera immediately (no initial slow tween)
@@ -334,6 +335,56 @@ class CricketField3D {
         this.starField = new THREE.Points(starGeom, starMat);
         this.scene.add(this.starField);
 
+        // Glowing Moon disc for night mode
+        const moonCanvas = document.createElement('canvas');
+        moonCanvas.width = 128;
+        moonCanvas.height = 128;
+        const mCtx = moonCanvas.getContext('2d');
+        const mg = mCtx.createRadialGradient(64, 64, 14, 64, 64, 62);
+        mg.addColorStop(0, 'rgba(255, 252, 235, 1)');
+        mg.addColorStop(0.32, 'rgba(241, 245, 249, 0.88)');
+        mg.addColorStop(0.55, 'rgba(186, 230, 253, 0.25)');
+        mg.addColorStop(1, 'rgba(186, 230, 253, 0)');
+        mCtx.fillStyle = mg;
+        mCtx.fillRect(0, 0, 128, 128);
+        this.moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: new THREE.CanvasTexture(moonCanvas),
+            transparent: true,
+            depthWrite: false,
+            opacity: 0.9
+        }));
+        this.moonSprite.position.set(-105, 92, 130);
+        this.moonSprite.scale.set(28, 28, 1);
+        this.moonSprite.visible = (this.lightingMode === 'night');
+        this.scene.add(this.moonSprite);
+
+        // Soft drifting cloud wisps visible in Day & Sunset modes
+        this.cloudGroup = new THREE.Group();
+        const cloudCanvas = document.createElement('canvas');
+        cloudCanvas.width = 256;
+        cloudCanvas.height = 128;
+        const cCtx = cloudCanvas.getContext('2d');
+        const cg = cCtx.createRadialGradient(128, 64, 10, 128, 64, 120);
+        cg.addColorStop(0, 'rgba(255,255,255,0.6)');
+        cg.addColorStop(1, 'rgba(255,255,255,0)');
+        cCtx.fillStyle = cg;
+        cCtx.fillRect(0, 0, 256, 128);
+        const cloudTex = new THREE.CanvasTexture(cloudCanvas);
+        for (let ci = 0; ci < 8; ci++) {
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: cloudTex,
+                transparent: true,
+                depthWrite: false,
+                opacity: 0.42
+            }));
+            const a = (ci / 8) * Math.PI * 2;
+            sp.position.set(Math.cos(a) * 165, 68 + (ci % 3) * 14, Math.sin(a) * 165);
+            sp.scale.set(95, 38, 1);
+            this.cloudGroup.add(sp);
+        }
+        this.cloudGroup.visible = (this.lightingMode !== 'night');
+        this.scene.add(this.cloudGroup);
+
         // Warm/cool stadium broadcast lighting rig
         this.ambientLight = new THREE.AmbientLight(0xdcebff, 0.52);
         this.scene.add(this.ambientLight);
@@ -368,37 +419,50 @@ class CricketField3D {
     }
 
     setLightingMode(mode) {
-        this.lightingMode = mode === 'day' ? 'day' : 'night';
+        if (mode === 'day' || mode === 'sunset' || mode === 'night') {
+            this.lightingMode = mode;
+        } else {
+            this.lightingMode = 'night';
+        }
         const isDay = this.lightingMode === 'day';
+        const isSunset = this.lightingMode === 'sunset';
 
         if (this.skyMesh) {
             const u = this.skyMesh.material.uniforms;
-            u.topColor.value.setHex(isDay ? 0x1a68a6 : 0x040916);
-            u.midColor.value.setHex(isDay ? 0x56a7e0 : 0x0d1b2f);
-            u.horizonColor.value.setHex(isDay ? 0xc2e6ff : 0x1b3048);
-            u.glowColor.value.setHex(isDay ? 0xffe8b5 : 0x2d6aa3);
+            u.topColor.value.setHex(isDay ? 0x1a68a6 : (isSunset ? 0x261d4a : 0x040916));
+            u.midColor.value.setHex(isDay ? 0x56a7e0 : (isSunset ? 0x7a3b52 : 0x0d1b2f));
+            u.horizonColor.value.setHex(isDay ? 0xc2e6ff : (isSunset ? 0xf59e0b : 0x1b3048));
+            u.glowColor.value.setHex(isDay ? 0xffe8b5 : (isSunset ? 0xfb7185 : 0x2d6aa3));
         }
-        if (this.stadiumHaze) {
-            this.stadiumHaze.visible = !isDay;
+        if (this.stadiumHaze) this.stadiumHaze.visible = !isDay;
+        if (this.starField) this.starField.visible = this.lightingMode === 'night';
+        if (this.moonSprite) this.moonSprite.visible = this.lightingMode === 'night';
+        if (this.cloudGroup) {
+            this.cloudGroup.visible = this.lightingMode !== 'night';
+            this.cloudGroup.children.forEach(c => {
+                c.material.color.setHex(isSunset ? 0xfdba74 : 0xffffff);
+            });
         }
-        if (this.starField) {
-            this.starField.visible = !isDay;
-        }
-        this.scene.fog.color.setHex(isDay ? 0xb4ddf7 : 0x0a131f);
-        this.scene.fog.density = isDay ? 0.0018 : 0.0033;
-        this.scene.background.setHex(isDay ? 0x76c0ed : 0x060b14);
+        this.scene.fog.color.setHex(isDay ? 0xb4ddf7 : (isSunset ? 0x6b3b4e : 0x0a131f));
+        this.scene.fog.density = isDay ? 0.0018 : (isSunset ? 0.0026 : 0.0033);
+        this.scene.background.setHex(isDay ? 0x76c0ed : (isSunset ? 0x45243b : 0x060b14));
 
-        if (this.ambientLight) this.ambientLight.intensity = isDay ? 0.78 : 0.52;
-        if (this.hemiLight) this.hemiLight.intensity = isDay ? 0.92 : 0.68;
+        if (this.ambientLight) this.ambientLight.intensity = isDay ? 0.78 : (isSunset ? 0.58 : 0.52);
+        if (this.hemiLight) {
+            this.hemiLight.intensity = isDay ? 0.92 : (isSunset ? 0.74 : 0.68);
+            this.hemiLight.color.setHex(isSunset ? 0xfde68a : 0xcbe6ff);
+        }
         if (this.mainLight) {
-            this.mainLight.intensity = isDay ? 1.55 : 1.32;
-            this.mainLight.color.setHex(isDay ? 0xfffaf0 : 0xfff6e5);
+            this.mainLight.intensity = isDay ? 1.55 : (isSunset ? 1.65 : 1.32);
+            this.mainLight.color.setHex(isDay ? 0xfffaf0 : (isSunset ? 0xffb36b : 0xfff6e5));
+            if (isSunset) this.mainLight.position.set(78, 28, -42);
+            else this.mainLight.position.set(46, 82, -36);
         }
-        if (this.rimLight) this.rimLight.intensity = isDay ? 0.28 : 0.55;
-        if (this.fillLight) this.fillLight.intensity = isDay ? 0.22 : 0.34;
+        if (this.rimLight) this.rimLight.intensity = isDay ? 0.28 : (isSunset ? 0.42 : 0.55);
+        if (this.fillLight) this.fillLight.intensity = isDay ? 0.22 : (isSunset ? 0.3 : 0.34);
 
-        this.floodlightBeams.forEach(b => { b.visible = !isDay; });
-        this.floodlightSpots.forEach(s => { s.intensity = isDay ? 0 : 0.85; });
+        this.floodlightBeams.forEach(b => { b.visible = this.lightingMode !== 'day'; });
+        this.floodlightSpots.forEach(s => { s.intensity = isDay ? 0 : (isSunset ? 0.5 : 0.85); });
     }
 
     buildGround() {
@@ -1290,6 +1354,114 @@ class CricketField3D {
         this.fieldGroup.add(this.ball);
     }
 
+    buildUmpires() {
+        this.umpires = [];
+        const createUmpire = (x, z, rotY) => {
+            const g = new THREE.Group();
+            const trouserMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 });
+            const coatMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 });
+            const skinMat = new THREE.MeshStandardMaterial({ color: 0xd9a077, roughness: 0.7 });
+            const hatMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 });
+
+            const leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.85, 8), trouserMat);
+            leftLeg.position.set(-0.12, 0.425, 0);
+            leftLeg.castShadow = true;
+            g.add(leftLeg);
+
+            const rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.095, 0.85, 8), trouserMat);
+            rightLeg.position.set(0.12, 0.425, 0);
+            rightLeg.castShadow = true;
+            g.add(rightLeg);
+
+            const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.78, 10), coatMat);
+            torso.position.y = 1.24;
+            torso.castShadow = true;
+            g.add(torso);
+
+            const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), skinMat);
+            head.position.y = 1.78;
+            head.castShadow = true;
+            g.add(head);
+
+            // Classic wide-brim umpire sun hat
+            const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 14), hatMat);
+            hatBrim.position.y = 1.91;
+            g.add(hatBrim);
+            const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.17, 0.14, 12), hatMat);
+            hatCrown.position.y = 1.98;
+            g.add(hatCrown);
+
+            // Articulated arms for official signals (SIX / FOUR / OUT / WIDE)
+            const makeArm = (side) => {
+                const armGrp = new THREE.Group();
+                armGrp.position.set(side * 0.28, 1.54, 0);
+                const armMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.62, 8), coatMat);
+                armMesh.position.y = -0.3;
+                armGrp.add(armMesh);
+                g.add(armGrp);
+                return armGrp;
+            };
+            const leftArm = makeArm(-1);
+            const rightArm = makeArm(1);
+
+            g.position.set(x, 0, z);
+            g.rotation.y = rotY;
+            this.fieldGroup.add(g);
+            this.umpires.push({ group: g, leftArm, rightArm });
+        };
+
+        // Main bowler-end umpire & square-leg umpire
+        createUmpire(0, -13.2, 0);
+        createUmpire(15.5, 9.2, -Math.PI / 2);
+    }
+
+    signalUmpire(signal) {
+        if (!this.umpires || !this.umpires.length) return;
+        const main = this.umpires[0];
+        gsap.killTweensOf(main.leftArm.rotation);
+        gsap.killTweensOf(main.rightArm.rotation);
+        const reset = () => {
+            gsap.to(main.leftArm.rotation, { x: 0, z: 0, duration: 0.35, delay: 1.8 });
+            gsap.to(main.rightArm.rotation, { x: 0, z: 0, duration: 0.35, delay: 1.8 });
+        };
+        if (signal === 'six') {
+            gsap.to(main.leftArm.rotation, { z: -Math.PI + 0.12, duration: 0.28, ease: 'back.out(1.6)' });
+            gsap.to(main.rightArm.rotation, { z: Math.PI - 0.12, duration: 0.28, ease: 'back.out(1.6)', onComplete: reset });
+        } else if (signal === 'out') {
+            gsap.to(main.rightArm.rotation, { z: Math.PI - 0.1, duration: 0.24, ease: 'back.out(2)', onComplete: reset });
+        } else if (signal === 'wide') {
+            gsap.to(main.leftArm.rotation, { z: -Math.PI / 2, duration: 0.25 });
+            gsap.to(main.rightArm.rotation, { z: Math.PI / 2, duration: 0.25, onComplete: reset });
+        } else if (signal === 'four') {
+            gsap.to(main.rightArm.rotation, { z: Math.PI / 2, duration: 0.2 });
+            gsap.to(main.rightArm.rotation, { x: 0.55, duration: 0.18, yoyo: true, repeat: 3, delay: 0.2, onComplete: reset });
+        }
+    }
+
+    triggerCameraShake(intensity = 0.35, duration = 0.32) {
+        if (!this.camera || this.options.isMini || this.currentCameraView === 'drone') return;
+        const origX = this.camera.position.x;
+        const origY = this.camera.position.y;
+        const steps = 6;
+        const stepDur = duration / steps;
+        const tl = gsap.timeline();
+        for (let i = 0; i < steps - 1; i++) {
+            const fade = 1 - (i / steps);
+            tl.to(this.camera.position, {
+                x: origX + (Math.random() - 0.5) * 2 * intensity * fade,
+                y: origY + (Math.random() - 0.5) * 1.4 * intensity * fade,
+                duration: stepDur,
+                ease: 'power1.inOut'
+            });
+        }
+        tl.to(this.camera.position, { x: origX, y: origY, duration: stepDur });
+    }
+
+    spawnSpeedReadout() {
+        const kmh = (122 + Math.random() * 24).toFixed(1);
+        this.spawn3DScoreSprite(`${kmh} km/h`, '#38bdf8', 2.1, 2.3, -9.2);
+    }
+
     setupInitialPlayers() {
         this.createPlayerMesh('striker', 0, 9.2, 'Striker', 'striker', '★');
         this.createPlayerMesh('nonStriker', -1.1, -9.2, 'Non-Striker', 'striker', 'NS');
@@ -2109,7 +2281,7 @@ class CricketField3D {
             }
         });
 
-        // 2. Bowling arm windmill
+        // 2. Bowling arm windmill + Hawk-Eye delivery speed readout
         if (this.bowlerArmGroup) {
             tl.to(this.bowlerArmGroup.rotation, {
                 x: -Math.PI * 2,
@@ -2117,6 +2289,7 @@ class CricketField3D {
                 ease: 'power1.in',
                 onStart: () => {
                     this.ball.position.set(0.35, 1.9, -10.2);
+                    if (!this.options.isMini) this.spawnSpeedReadout();
                 }
             });
             tl.set(this.bowlerArmGroup.rotation, { x: -0.25 });
@@ -2276,6 +2449,8 @@ class CricketField3D {
                     this.triggerCelebrationFX(finalX * 0.85, 8, finalZ * 0.85, 0xec4899);
                     this.triggerCelebrationFX(0, 18, -58, 0xffb703);
                     this.addWagonLine(finalX * 0.85, finalZ * 0.85, 0xec4899);
+                    this.signalUmpire('six');
+                    this.triggerCameraShake(0.45, 0.35);
 
                     // Batsman celebratory bat raise
                     const sMeta = this.playerMeta['striker'];
@@ -2323,6 +2498,7 @@ class CricketField3D {
                     this.spawnBounceRipple(finalX * 0.96, finalZ * 0.96, 0xffb703);
                     this.triggerCelebrationFX(finalX * 0.95, 2, finalZ * 0.95, 0xffb703);
                     this.addWagonLine(finalX, finalZ, 0xffb703);
+                    this.signalUmpire('four');
                     this.ball.position.set(0, -5, 0);
                 }
             });
@@ -2339,6 +2515,8 @@ class CricketField3D {
                     this.triggerLedAlert('#ef4444', 'WICKET!  •  OUT!  •  STADIUM ALERT  •  ');
                     this.spawn3DScoreSprite('WICKET!', '#ef4444', 0, 3.0, 10);
                     this.triggerCelebrationFX(0, 2, 10.2, 0xef4444);
+                    this.signalUmpire('out');
+                    this.triggerCameraShake(0.65, 0.42);
 
                     // Bowler arms-up celebration
                     const bMeta = this.playerMeta['bowler'];
@@ -2360,6 +2538,7 @@ class CricketField3D {
                     this.triggerBanner('WIDE!', '#f59e0b', 'WIDE BALL • +1 RUN');
                     this.triggerLedAlert('#f59e0b', 'WIDE BALL  •  +1 EXTRA RUN  •  ');
                     this.spawn3DScoreSprite('WD +1', '#f59e0b', 1.2, 2.6, 10);
+                    this.signalUmpire('wide');
                     this.ball.position.set(0, -5, 0);
                 }
             });
@@ -2822,9 +3001,12 @@ class CricketField3D {
             this.controls.update();
         }
 
-        // Subtle floodlight dust/haze drift for lifelike stadium atmosphere
+        // Subtle floodlight dust/haze & cloud drift for lifelike stadium atmosphere
         if (this.stadiumHaze && this.stadiumHaze.visible) {
             this.stadiumHaze.rotation.y = t * 0.015;
+        }
+        if (this.cloudGroup && this.cloudGroup.visible) {
+            this.cloudGroup.rotation.y = t * 0.008;
         }
 
         // Scroll LED perimeter texture smoothly

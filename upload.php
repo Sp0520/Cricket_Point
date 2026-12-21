@@ -10,6 +10,57 @@ function ensure_upload_dirs(): void
     }
 }
 
+/**
+ * Optional persistent Cloudinary upload for Render (where local disk resets on redeploy).
+ * Set CLOUDINARY_CLOUD_NAME + either CLOUDINARY_UPLOAD_PRESET (unsigned)
+ * or CLOUDINARY_API_KEY + CLOUDINARY_API_SECRET (signed) in Environment Variables.
+ */
+function upload_to_cloudinary(string $tmpFilePath, string $mimeType): ?string
+{
+    $cloudName = (string)env('CLOUDINARY_CLOUD_NAME', '');
+    if ($cloudName === '' || !function_exists('curl_init')) {
+        return null;
+    }
+
+    $preset = (string)env('CLOUDINARY_UPLOAD_PRESET', '');
+    $apiKey = (string)env('CLOUDINARY_API_KEY', '');
+    $apiSecret = (string)env('CLOUDINARY_API_SECRET', '');
+    if ($preset === '' && ($apiKey === '' || $apiSecret === '')) {
+        return null;
+    }
+
+    $post = [
+        'file' => new CURLFile($tmpFilePath, $mimeType),
+        'folder' => 'cricketpoints/players',
+    ];
+    if ($preset !== '') {
+        $post['upload_preset'] = $preset;
+    } else {
+        $timestamp = time();
+        $toSign = "folder=cricketpoints/players&timestamp={$timestamp}{$apiSecret}";
+        $post['api_key'] = $apiKey;
+        $post['timestamp'] = $timestamp;
+        $post['signature'] = sha1($toSign);
+    }
+
+    $ch = curl_init("https://api.cloudinary.com/v1_1/{$cloudName}/image/upload");
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_POSTFIELDS => $post,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 15,
+    ]);
+    $resp = curl_exec($ch);
+    $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    curl_close($ch);
+
+    if ($resp === false || $httpCode < 200 || $httpCode >= 300) {
+        return null;
+    }
+    $decoded = json_decode((string)$resp, true);
+    return is_array($decoded) && !empty($decoded['secure_url']) ? (string)$decoded['secure_url'] : null;
+}
+
 function save_player_photo(array $file): ?string
 {
     if (($file['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
@@ -65,10 +116,14 @@ function save_player_photo(array $file): ?string
         return null;
     }
 
+    // Prefer persistent Cloudinary storage when configured
+    $cloudUrl = upload_to_cloudinary($tmp, $detectedMime);
+    if ($cloudUrl !== null) {
+        return $cloudUrl;
+    }
+
     ensure_upload_dirs();
-
     $name = bin2hex(random_bytes(12)) . '.' . $allowedMimes[$detectedMime];
-
     $dest = UPLOAD_DIR_PLAYERS . '/' . $name;
 
     if (!move_uploaded_file($tmp, $dest)) {

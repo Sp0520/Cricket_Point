@@ -22,3 +22,6 @@ jobs:
       - name: Lint all PHP files
         run: |
           find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l
+
+      - name: Run smoke tests
+        run: php tests/smoke_test.php

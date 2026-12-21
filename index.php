@@ -187,6 +187,60 @@ require_once __DIR__ . '/header.php';
   </div>
 </div>
 
+<div class="row g-3 mb-4">
+  <div class="col-12">
+    <h2 class="h4 fw-bold mb-2">Explore CricketPoints</h2>
+  </div>
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="tournament.php" class="text-decoration-none">
+      <div class="cp-card p-3 text-center h-100 border border-secondary-subtle">
+        <i class="fas fa-sitemap fs-4 text-success mb-2"></i>
+        <div class="fw-semibold text-white small">Tournament Hub</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="points_table.php" class="text-decoration-none">
+      <div class="cp-card p-3 text-center h-100 border border-secondary-subtle">
+        <i class="fas fa-table fs-4 text-info mb-2"></i>
+        <div class="fw-semibold text-white small">Points &amp; NRR</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="records.php" class="text-decoration-none">
+      <div class="cp-card p-3 text-center h-100 border border-secondary-subtle">
+        <i class="fas fa-trophy fs-4 text-warning mb-2"></i>
+        <div class="fw-semibold text-white small">Records</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="compare_players.php" class="text-decoration-none">
+      <div class="cp-card p-3 text-center h-100 border border-secondary-subtle">
+        <i class="fas fa-balance-scale fs-4 text-primary mb-2"></i>
+        <div class="fw-semibold text-white small">Compare Players</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="head_to_head.php" class="text-decoration-none">
+      <div class="cp-card p-3 text-center h-100 border border-secondary-subtle">
+        <i class="fas fa-user-friends fs-4 text-danger mb-2"></i>
+        <div class="fw-semibold text-white small">Head-to-Head</div>
+      </div>
+    </a>
+  </div>
+  <div class="col-6 col-md-4 col-lg-2">
+    <a href="match_scoreboard.php?demo=1" class="text-decoration-none">
+      <div class="cp-card p-3 text-center h-100 border border-success border-opacity-50">
+        <i class="fas fa-vr-cardboard fs-4 text-success mb-2"></i>
+        <div class="fw-semibold text-white small">3D Stadium Demo</div>
+      </div>
+    </a>
+  </div>
+</div>
+
 <div class="row g-3">
   <div class="col-md-4">
     <div class="cp-card p-4 h-100">

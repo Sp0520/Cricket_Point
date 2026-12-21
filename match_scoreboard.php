@@ -1766,11 +1766,16 @@ function switchCamera(view, btn) {
 
 function toggleDayNight(btn) {
     if (!field3d) return;
-    const nextMode = field3d.lightingMode === 'night' ? 'day' : 'night';
+    const order = ['night', 'day', 'sunset'];
+    const curIdx = Math.max(0, order.indexOf(field3d.lightingMode));
+    const nextMode = order[(curIdx + 1) % order.length];
     field3d.setLightingMode(nextMode);
     if (nextMode === 'day') {
         btn.innerHTML = '<i class="fas fa-sun me-1"></i>Day';
         btn.classList.remove('active');
+    } else if (nextMode === 'sunset') {
+        btn.innerHTML = '<i class="fas fa-cloud-sun text-warning me-1"></i>Sunset';
+        btn.classList.add('active');
     } else {
         btn.innerHTML = '<i class="fas fa-moon me-1"></i>Night';
         btn.classList.add('active');
