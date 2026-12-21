@@ -28,6 +28,7 @@ $err = '';
 $ok = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'update_status') {
+    require_csrf_token();
     $registrationId = (int)($_POST['registration_id'] ?? 0);
     $status = (string)($_POST['status'] ?? '');
     $allowed = ['pending', 'approved', 'rejected', 'cancelled'];
@@ -164,6 +165,7 @@ $orgShell = is_organizer_user();
                     </td>
                     <td>
                       <form method="post" class="d-flex align-items-center gap-2">
+                        <?= csrf_field() ?>
                         <input type="hidden" name="action" value="update_status">
                         <input type="hidden" name="registration_id" value="<?= (int)$r['id'] ?>">
                         <select name="status" class="form-select form-select-sm" style="min-width: 140px;" onchange="this.form.submit()">

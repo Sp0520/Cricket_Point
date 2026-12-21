@@ -101,6 +101,7 @@ require_once __DIR__ . '/header.php';
       </div>
 
       <form method="post" action="player_register_tournament.php" class="row g-3">
+        <?= csrf_field() ?>
         <input type="hidden" name="tournament_id" value="<?= (int)$tournamentId ?>">
         <input type="hidden" name="registrant_type" value="team">
         <div class="col-12">

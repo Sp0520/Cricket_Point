@@ -19,6 +19,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Location: player_dashboard.php');
     exit;
 }
+require_csrf_token();
 
 $tournamentId = (int)($_POST['tournament_id'] ?? 0);
 $registrantType = (string)($_POST['registrant_type'] ?? '');

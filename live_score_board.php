@@ -204,6 +204,7 @@ function player_belongs_to_list(int $playerId, array $teamPlayers): bool
 $setupError = '';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    require_csrf_token(($_POST['ajax'] ?? '') === '1');
     $action = (string)($_POST['action'] ?? '');
     $formMatchId = (int)($_POST['match_id'] ?? 0);
     $targetMatch = $formMatchId > 0 ? find_accessible_match($matchList, $formMatchId) : null;
@@ -1018,6 +1019,7 @@ if ($isOrganizer) {
             </div>
         </div>
         <form method="post" onsubmit="return confirm('Reset toss, players, and score for this match?');">
+            <?= csrf_field() ?>
             <input type="hidden" name="action" value="reset_setup">
             <input type="hidden" name="match_id" value="<?= (int)$currentMatch['id'] ?>">
             <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -1027,6 +1029,7 @@ if ($isOrganizer) {
     </div>
 
     <form method="post" id="secondInningsSetupForm">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="start_second_innings">
         <input type="hidden" name="match_id" value="<?= (int)$currentMatch['id'] ?>">
 
@@ -1121,6 +1124,7 @@ if ($isOrganizer) {
     </div>
 
     <form method="post" id="matchSetupForm">
+        <?= csrf_field() ?>
         <input type="hidden" name="action" value="start_match">
         <input type="hidden" name="match_id" value="<?= (int)$currentMatch['id'] ?>">
         <input type="hidden" name="toss_winner_id" id="tossWinnerInput" value="<?= (int)($_POST['toss_winner_id'] ?? 0) ?>">
@@ -1421,6 +1425,7 @@ if ($isOrganizer) {
             </div>
         </div>
         <form method="post" onsubmit="return confirm('Reset toss, players, and score for this match?');">
+            <?= csrf_field() ?>
             <input type="hidden" name="action" value="reset_setup">
             <input type="hidden" name="match_id" value="<?= (int)$currentMatch['id'] ?>">
             <button type="submit" class="btn btn-sm btn-outline-danger">
@@ -1687,12 +1692,14 @@ if ($isOrganizer) {
         </div>
 
         <form id="gully-save-form" method="post" class="d-none">
+            <?= csrf_field() ?>
             <input type="hidden" name="action" value="save_score">
             <input type="hidden" name="match_id" value="<?= (int)$matchId ?>">
             <input type="hidden" name="gully_json" id="gully-json-field">
         </form>
 
         <form id="prepareSecondInningsForm" method="post" class="d-none">
+            <?= csrf_field() ?>
             <input type="hidden" name="action" value="prepare_second_innings">
             <input type="hidden" name="match_id" value="<?= (int)$matchId ?>">
             <input type="hidden" name="gully_json" id="prepare-inn2-json">
@@ -1994,6 +2001,7 @@ if ($isOrganizer) {
         const body = new FormData();
         body.append('action', 'save_score');
         body.append('ajax', '1');
+        body.append('csrf_token', window.CP_CSRF_TOKEN || '');
         body.append('match_id', String(<?= (int)$matchId ?>));
         body.append('gully_json', JSON.stringify(state));
 

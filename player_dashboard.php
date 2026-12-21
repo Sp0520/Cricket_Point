@@ -219,6 +219,7 @@ require_once __DIR__ . '/header.php';
                 <div class="d-flex flex-wrap gap-2">
                   <?php if ((int)$t['is_registration_open'] === 1 && !$playerAlready): ?>
                     <form method="post" action="player_register_tournament.php" class="d-inline">
+                      <?= csrf_field() ?>
                       <input type="hidden" name="tournament_id" value="<?= (int)$t['id'] ?>">
                       <input type="hidden" name="registrant_type" value="player">
                       <button class="btn btn-cp btn-sm" type="submit">Register as Player</button>

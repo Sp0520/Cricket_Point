@@ -29,6 +29,12 @@ body{
   border: 1px solid var(--cp-border);
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+a .cp-card:hover{
+  border-color: rgba(21,209,122,.5);
+  transform: translateY(-2px);
+  box-shadow: 0 14px 36px rgba(0,0,0,.38);
 }
 
 .cp-muted{ color: var(--cp-muted); }
@@ -127,10 +133,23 @@ body{
   text-decoration: none;
   border: 1px solid transparent;
 }
-.admin-sidebar a:hover{
-  border-color: rgba(21,209,122,.35);
-  background: rgba(21,209,122,.08);
+.admin-sidebar a:hover,
+.admin-sidebar a.active{
+  border-color: rgba(21,209,122,.4);
+  background: rgba(21,209,122,.12);
+  color: #ffffff;
 }
+.admin-sidebar a.active{
+  font-weight: 700;
+  color: var(--cp-green);
+}
+
+/* Polished global scrollbar & selection */
+::-webkit-scrollbar{ width: 8px; height: 8px; }
+::-webkit-scrollbar-track{ background: #070d10; }
+::-webkit-scrollbar-thumb{ background: #1e313a; border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover{ background: rgba(21,209,122,.55); }
+::selection{ background: rgba(21,209,122,.32); color: #ffffff; }
 
 @media (max-width: 991px){
   .admin-shell{ flex-direction: column; }

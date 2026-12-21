@@ -49,8 +49,16 @@ require_once __DIR__ . '/header.php';
   </div>
   <hr class="border-secondary my-4">
 
-  <div class="cp-muted small">
-    <?= count($scorecard) ? ('Scorecard available for ' . count($scorecard) . ' players.') : 'No score data entered yet.' ?>
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+    <div class="cp-muted small">
+      <?= count($scorecard) ? ('Scorecard available for ' . count($scorecard) . ' players.') : 'No score data entered yet.' ?>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a class="btn btn-sm btn-cp" href="match_scoreboard.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-vr-cardboard me-1"></i>3D Live Scoreboard</a>
+      <a class="btn btn-sm btn-outline-warning" href="wagon_wheel.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-crosshairs me-1"></i>Wagon Wheel</a>
+      <a class="btn btn-sm btn-outline-info" href="share_card.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-share-alt me-1"></i>Share Card PNG</a>
+      <a class="btn btn-sm btn-outline-light" href="export.php?type=scorecard&match_id=<?= (int)$matchId ?>"><i class="fas fa-file-csv me-1"></i>CSV</a>
+    </div>
   </div>
 </div>
 
