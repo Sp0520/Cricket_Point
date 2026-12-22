@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CricketPoints — Complete Project Portfolio &amp; Case Study</title>
+  <meta name="description" content="Complete engineering portfolio for CricketPoints (CPMS): Broadcast 3D cricket scoring, SSE live streaming, Fantasy XI contests, live player auctions, analytics, and offline-first PWA.">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="CricketPoints — Complete Project Portfolio">
+  <meta property="og:description" content="Full-stack PHP 8.2, MySQL, Three.js, GSAP &amp; PWA cricket scoring, tournament, auction, and fantasy platform.">
+  <meta property="og:image" content="assets/stadium-3d.jpg">
+  <meta name="theme-color" content="#050a0d">
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&family=Outfit:wght@600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Icons -->
+  <link href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" rel="stylesheet">
+
+  <!-- Portfolio Styles -->
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="scroll-progress" id="scrollProgress"></div>
+
+  <!-- Navigation -->
+  <header class="site-nav" id="siteNav">
+    <div class="container nav-inner">
+      <a href="#top" class="brand">
+        <img src="../uploads/logo_nav.png" alt="CricketPoints logo" class="brand-logo" onerror="this.style.display='none'">
+        <span>CricketPoints</span>
+        <span class="brand-tag">Portfolio</span>
+      </a>
+
+      <ul class="nav-links" id="navLinks">
+        <li><a href="#showcase">Showcase</a></li>
+        <li><a href="#modules">Modules</a></li>
+        <li><a href="#points-engine">Points Lab</a></li>
+        <li><a href="#architecture">Architecture</a></li>
+        <li><a href="#database">Schema &amp; API</a></li>
+        <li><a href="#timeline">Journey</a></li>
+      </ul>
+
+      <div class="nav-actions">
+        <button class="btn btn-sm btn-ghost btn-desktop-only" type="button" id="printPortfolioBtn" title="Print or save portfolio as PDF">
+          <i class="fas fa-file-pdf"></i> PDF
+        </button>
+        <a class="btn btn-sm btn-primary" href="https://cricket-point.onrender.com" target="_blank" rel="noopener">
+          <i class="fas fa-rocket"></i> Live App
+        </a>
+        <button class="nav-toggle" id="navToggle" type="button" aria-label="Toggle menu">
+          <i class="fas fa-bars"></i>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <div class="pill-row">
+            <span class="badge-live"><span class="live-dot"></span>Deployed Live on Render</span>
+            <span class="badge-subtle"><i class="fab fa-php"></i> PHP 8.2 · MySQL · Three.js · PWA</span>
+          </div>
+
+          <h1 class="hero-title">
+            Score Every Ball.<br>
+            Watch It Live in <span class="text-gradient">3D Broadcast</span>.
+          </h1>
+
+          <p class="hero-subtitle">
+            <strong>CricketPoints (CPMS)</strong> is a complete full-stack cricket scoring, tournament management, live player auction, Fantasy XI, and sports analytics platform — built from the ground up with real-time Server-Sent Events, a 3,105-line Three.js stadium engine, and offline-first PWA support.
+          </p>
+
+          <div class="hero-ctas">
+            <a href="https://cricket-point.onrender.com" target="_blank" rel="noopener" class="btn btn-primary">
+              <i class="fas fa-vr-cardboard"></i> Launch Live Platform
+            </a>
+            <a href="../match_scoreboard.php?demo=1" class="btn btn-outline-emerald">
+              <i class="fas fa-play"></i> Open Local 3D Demo
+            </a>
+            <a href="https://github.com/Sp0520/Cricket_Point" target="_blank" rel="noopener" class="btn btn-ghost">
+              <i class="fab fa-github"></i> View GitHub Repo
+            </a>
+          </div>
+
+          <div class="hero-meta">
+            <div><i class="fas fa-user-astronaut"></i>Built by <strong>Sneh Patel</strong></div>
+            <div><i class="fas fa-code-branch"></i><strong>70 commits</strong> (May – Dec 2026)</div>
+            <div><i class="fas fa-shield-halved"></i><strong>CI Linted</strong> &amp; Smoke Tested</div>
+          </div>
+        </div>
+
+        <!-- Interactive Canvas Wagon & Trajectory Simulator -->
+        <div class="sim-card">
+          <div class="sim-topbar">
+            <div class="sim-title">
+              <i class="fas fa-satellite-dish" style="color:var(--emerald)"></i>
+              Interactive Stadium Shot Simulator
+            </div>
+            <div class="sim-lighting" role="group" aria-label="Stadium lighting mode">
+              <button type="button" class="light-btn active" data-mode="night">Night</button>
+              <button type="button" class="light-btn" data-mode="sunset">Sunset</button>
+              <button type="button" class="light-btn" data-mode="day">Day</button>
+            </div>
+          </div>
+
+          <div class="canvas-wrap">
+            <canvas id="wagonCanvas" width="640" height="440"></canvas>
+            <div class="canvas-hud">
+              <div class="hud-pill" id="hudScore">IND XI 148/3 · 16.2 ov</div>
+              <div class="hud-pill hud-event" id="hudEvent">READY</div>
+            </div>
+          </div>
+
+          <div class="sim-controls">
+            <button type="button" class="shot-btn run" data-shot="1">1 Run</button>
+            <button type="button" class="shot-btn run" data-shot="2">2 Runs</button>
+            <button type="button" class="shot-btn four" data-shot="4">FOUR</button>
+            <button type="button" class="shot-btn six" data-shot="6">SIX</button>
+            <button type="button" class="shot-btn wkt" data-shot="W">WICKET</button>
+          </div>
+
+          <div class="sim-footer">
+            <span>Models real <code class="mono">shot_angle</code> / <code class="mono">shot_distance</code> tracking</span>
+            <button type="button" class="copy-mini" id="resetSimBtn"><i class="fas fa-rotate-right"></i> Reset</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- KPI Strip -->
+    <section class="kpi-strip">
+      <div class="container kpi-grid reveal">
+        <div class="kpi-card">
+          <div class="kpi-num emerald" data-count="119">0</div>
+          <div class="kpi-label">Source Files</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num" data-count="84">0</div>
+          <div class="kpi-label">PHP Modules</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num cyan" data-count="23">0</div>
+          <div class="kpi-label">MySQL Tables</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num gold" data-count="10">0</div>
+          <div class="kpi-label">API / SSE Routes</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num emerald" data-count="3105">0</div>
+          <div class="kpi-label">Lines 3D Engine</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-num" data-count="70">0</div>
+          <div class="kpi-label">Git Commits</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Visual Showcase Gallery -->
+    <section class="band" id="showcase">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-sparkles"></i> Product Showcase</div>
+            <h2 class="section-title">Designed Like a Sports Broadcast Studio</h2>
+            <p class="section-desc">
+              Every module shares a unified obsidian-emerald broadcast design system powered by Outfit + Inter typography, fluid animations, and responsive mobile-first ergonomics.
+            </p>
+          </div>
+          <a href="../index.php" class="btn btn-sm btn-ghost">
+            <i class="fas fa-external-link-alt"></i> Explore Live App
+          </a>
+        </div>
+
+        <div class="showcase-grid reveal">
+          <article class="showcase-card">
+            <div class="showcase-media">
+              <img src="assets/stadium-3d.jpg" alt="3D Live Broadcast Cricket Stadium showcase">
+              <span class="showcase-overlay-tag">Three.js · GSAP</span>
+            </div>
+            <div class="showcase-body">
+              <h3>3D Live Stadium &amp; Shot Physics</h3>
+              <p>Checkered mowed turf, 5-strip central square, stepped bowl seating, 24 cantilevered roof trusses, Day/Sunset/Night modes, articulated umpires, jersey numbers, and real trajectory replays from tapped pitch coordinates.</p>
+              <div class="showcase-foot">
+                <span class="mono">js/cricket_field.js</span>
+                <span style="color:var(--emerald)">3,105 lines</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="showcase-card">
+            <div class="showcase-media">
+              <img src="assets/auction-tv.jpg" alt="Live Player Auction TV Broadcast Room showcase">
+              <span class="showcase-overlay-tag">SSE Live Stream</span>
+            </div>
+            <div class="showcase-body">
+              <h3>Player Auction Room &amp; TV Board</h3>
+              <p>Purse-based franchise bidding synced in real time via Server-Sent Events with a 30-second shot clock, Web Audio gavel chime, auto-squad assignment, and dramatic <strong>SOLD!</strong> broadcast overlays for big screens.</p>
+              <div class="showcase-foot">
+                <span class="mono">auction_tv.php</span>
+                <span style="color:var(--gold)">30s Shot Clock</span>
+              </div>
+            </div>
+          </article>
+
+          <article class="showcase-card">
+            <div class="showcase-media">
+              <img src="assets/analytics-fantasy.jpg" alt="Fantasy XI and Cricket Analytics Dashboard showcase">
+              <span class="showcase-overlay-tag">Fantasy · Charts</span>
+            </div>
+            <div class="showcase-body">
+              <h3>Fantasy XI &amp; Deep Analytics</h3>
+              <p>Pick XI contests with Captain (2×) &amp; Vice-Captain (1.5×) multipliers, private invite-code friend leagues, wagon wheels, bowling pitch heatmaps, Manhattan over bars, partnership graphs, and Chart.js radar comparisons.</p>
+              <div class="showcase-foot">
+                <span class="mono">fantasy.php · head_to_head.php</span>
+                <span style="color:var(--cyan)">Auto-Lock</span>
+              </div>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Case Study: Problem / Solution / Outcome -->
+    <section class="band band-alt">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-compass"></i> Engineering Case Study</div>
+            <h2 class="section-title">Why CricketPoints Was Built</h2>
+          </div>
+        </div>
+
+        <div class="case-grid reveal">
+          <div class="case-card" style="--accent: var(--rose)">
+            <div class="case-icon"><i class="fas fa-triangle-exclamation"></i></div>
+            <h3>The Problem</h3>
+            <p>Club, college, and gully cricket organizers were juggling paper scorebooks, spreadsheets for Net Run Rate, delayed chat updates, manual player auctions, and zero livestream graphics.</p>
+            <ul class="check-list">
+              <li><i class="fas fa-circle-dot"></i>Fragmented scoring &amp; stats recalculated manually</li>
+              <li><i class="fas fa-circle-dot"></i>Poor connectivity on grounds broke cloud-only tools</li>
+              <li><i class="fas fa-circle-dot"></i>No affordable 3D or OBS broadcast layer for local leagues</li>
+            </ul>
+          </div>
+
+          <div class="case-card" style="--accent: var(--emerald)">
+            <div class="case-icon"><i class="fas fa-layer-group"></i></div>
+            <h3>The Architecture Solution</h3>
+            <p>A single unified delivery pipeline where one tap on the scorer's pad writes spatial data to MySQL, recalculates points, and fans out instantaneously over SSE and offline queues.</p>
+            <ul class="check-list">
+              <li><i class="fas fa-check"></i>Unified <code class="mono">ball_by_ball</code> engine powering every screen</li>
+              <li><i class="fas fa-check"></i>Hash-diffed SSE streams replacing heavy client polling</li>
+              <li><i class="fas fa-check"></i>Zero-framework PHP 8.2 for fast cold starts on free tiers</li>
+            </ul>
+          </div>
+
+          <div class="case-card" style="--accent: var(--cyan)">
+            <div class="case-icon"><i class="fas fa-trophy"></i></div>
+            <h3>The Delivered Outcome</h3>
+            <p>A production-deployed, Dockerized SaaS-caliber cricket platform covering the entire tournament lifecycle — from registration and auction to final PDF match reports and social sharing.</p>
+            <ul class="check-list">
+              <li><i class="fas fa-check"></i>1-click demo seeder for instant recruiter/user walkthroughs</li>
+              <li><i class="fas fa-check"></i>Automated GitHub Actions lint, smoke tests &amp; DB backups</li>
+              <li><i class="fas fa-check"></i>Installable PWA with offline queue &amp; browser match alerts</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Feature Module Explorer -->
+    <section class="band" id="modules">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-cubes"></i> Feature Explorer</div>
+            <h2 class="section-title">12 Production Modules — Click Any Card</h2>
+            <p class="section-desc">
+              Filter by domain or click any module to inspect its exact repository files, engineering details, and user-facing capabilities.
+            </p>
+          </div>
+        </div>
+
+        <div class="filter-bar reveal" id="moduleFilters">
+          <button type="button" class="filter-pill active" data-filter="all">All (12)</button>
+          <button type="button" class="filter-pill" data-filter="3d">3D &amp; Broadcast</button>
+          <button type="button" class="filter-pill" data-filter="scoring">Scoring &amp; Tournaments</button>
+          <button type="button" class="filter-pill" data-filter="auction">Auction &amp; Fantasy</button>
+          <button type="button" class="filter-pill" data-filter="analytics">Analytics &amp; Export</button>
+          <button type="button" class="filter-pill" data-filter="security">Security &amp; PWA</button>
+        </div>
+
+        <div class="feature-grid reveal" id="featureGrid">
+          <!-- Cards populated cleanly by script.js from verified repo data -->
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Points Engine Lab -->
+    <section class="band band-alt" id="points-engine">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-calculator"></i> Live Rules Engine Demo</div>
+            <h2 class="section-title">Try the Real CricketPoints Scoring Calculator</h2>
+            <p class="section-desc">
+              Implements the exact formulas from <code class="mono">points_rules.php</code> and <code class="mono">tests/smoke_test.php</code> across all 4 built-in presets, including milestone, strike rate, economy, duck, and Captain/VC multipliers.
+            </p>
+          </div>
+        </div>
+
+        <div class="calc-shell reveal">
+          <div>
+            <div class="preset-tabs" id="presetTabs">
+              <button type="button" class="preset-btn active" data-preset="classic">Classic Club</button>
+              <button type="button" class="preset-btn" data-preset="dream11">Fantasy T20 (Dream11)</button>
+              <button type="button" class="preset-btn" data-preset="t10_blitz">T10 Blitz</button>
+              <button type="button" class="preset-btn" data-preset="gully">Gully / Box Cricket</button>
+            </div>
+
+            <div class="calc-inputs">
+              <div class="input-box">
+                <label><span>Runs</span><span id="lbl-runs">55</span></label>
+                <input type="range" min="0" max="150" value="55" data-stat="runs">
+              </div>
+              <div class="input-box">
+                <label><span>Balls Faced</span><span id="lbl-balls_faced">30</span></label>
+                <input type="range" min="0" max="100" value="30" data-stat="balls_faced">
+              </div>
+              <div class="input-box">
+                <label><span>Fours</span><span id="lbl-fours">5</span></label>
+                <input type="range" min="0" max="20" value="5" data-stat="fours">
+              </div>
+              <div class="input-box">
+                <label><span>Sixes</span><span id="lbl-sixes">3</span></label>
+                <input type="range" min="0" max="15" value="3" data-stat="sixes">
+              </div>
+              <div class="input-box">
+                <label><span>Wickets</span><span id="lbl-wickets">3</span></label>
+                <input type="range" min="0" max="8" value="3" data-stat="wickets">
+              </div>
+              <div class="input-box">
+                <label><span>Maidens</span><span id="lbl-maiden_overs">1</span></label>
+                <input type="range" min="0" max="5" value="1" data-stat="maiden_overs">
+              </div>
+              <div class="input-box">
+                <label><span>Balls Bowled</span><span id="lbl-balls_bowled">24</span></label>
+                <input type="range" min="0" max="60" value="24" data-stat="balls_bowled">
+              </div>
+              <div class="input-box">
+                <label><span>Runs Conceded</span><span id="lbl-runs_conceded">18</span></label>
+                <input type="range" min="0" max="80" value="18" data-stat="runs_conceded">
+              </div>
+              <div class="input-box">
+                <label><span>Catches</span><span id="lbl-catches">1</span></label>
+                <input type="range" min="0" max="6" value="1" data-stat="catches">
+              </div>
+            </div>
+
+            <div class="mult-row">
+              <span style="font-size:0.78rem;color:var(--muted);font-weight:600">Fantasy Multiplier:</span>
+              <button type="button" class="mult-btn active" data-mult="1">Normal (1×)</button>
+              <button type="button" class="mult-btn" data-mult="1.5">Vice-Captain (1.5×)</button>
+              <button type="button" class="mult-btn" data-mult="2">Captain (2×)</button>
+            </div>
+          </div>
+
+          <div class="calc-output">
+            <div class="total-score">
+              <div class="total-label" id="calcPresetLabel">Classic Club</div>
+              <div class="total-val text-gradient" id="calcTotal">0</div>
+              <div class="total-sub" id="calcSub">Base 0 pts × 1.0</div>
+            </div>
+
+            <div class="breakdown-list">
+              <div class="bd-row">
+                <span>Batting</span>
+                <div class="bar-wrap"><div class="bd-bar bat" id="barBat"></div></div>
+                <strong class="mono" id="valBat">0</strong>
+              </div>
+              <div class="bd-row">
+                <span>Bowling</span>
+                <div class="bar-wrap"><div class="bd-bar bowl" id="barBowl"></div></div>
+                <strong class="mono" id="valBowl">0</strong>
+              </div>
+              <div class="bd-row">
+                <span>Fielding</span>
+                <div class="bar-wrap"><div class="bd-bar field" id="barField"></div></div>
+                <strong class="mono" id="valField">0</strong>
+              </div>
+              <div class="bd-row">
+                <span>Bonuses</span>
+                <div class="bar-wrap"><div class="bd-bar bonus" id="barBonus"></div></div>
+                <strong class="mono" id="valBonus">0</strong>
+              </div>
+            </div>
+
+            <div style="font-size:0.76rem;color:var(--muted);text-align:center;border-top:1px solid var(--border);padding-top:12px;">
+              Verified automatically by <code class="mono">php tests/smoke_test.php</code> in GitHub Actions CI.
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- System Architecture -->
+    <section class="band" id="architecture">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-diagram-project"></i> System Architecture</div>
+            <h2 class="section-title">End-to-End Real-Time Data Flow</h2>
+            <p class="section-desc">Clean separation between presentation, streaming APIs, domain math helpers, relational storage, and external cloud services.</p>
+          </div>
+        </div>
+
+        <div class="arch-stack reveal">
+          <div class="arch-layer">
+            <div class="arch-meta">
+              <span class="arch-step">Layer 01 · Clients</span>
+              <h3>Web, 3D &amp; Broadcast UI</h3>
+            </div>
+            <div class="arch-nodes">
+              <span class="arch-node"><i class="fas fa-vr-cardboard"></i>Three.js 3D Stadium</span>
+              <span class="arch-node"><i class="fas fa-keyboard"></i>Scorer Wagon Pad</span>
+              <span class="arch-node"><i class="fas fa-tv"></i>Auction TV &amp; OBS Overlay</span>
+              <span class="arch-node"><i class="fas fa-mobile-screen"></i>Installable PWA + Offline Queue</span>
+            </div>
+          </div>
+
+          <div class="arch-connector"><i class="fas fa-angles-down"></i></div>
+
+          <div class="arch-layer">
+            <div class="arch-meta">
+              <span class="arch-step">Layer 02 · Transport</span>
+              <h3>REST, SSE &amp; Webhooks</h3>
+            </div>
+            <div class="arch-nodes">
+              <span class="arch-node"><i class="fas fa-bolt"></i>api/match_stream.php (SSE)</span>
+              <span class="arch-node"><i class="fas fa-gavel"></i>api/auction_stream.php (SSE)</span>
+              <span class="arch-node"><i class="fas fa-pen-to-square"></i>api/ball_entry.php (CSRF)</span>
+              <span class="arch-node"><i class="fas fa-credit-card"></i>api/razorpay_webhook.php (HMAC)</span>
+            </div>
+          </div>
+
+          <div class="arch-connector"><i class="fas fa-angles-down"></i></div>
+
+          <div class="arch-layer">
+            <div class="arch-meta">
+              <span class="arch-step">Layer 03 · Domain Core</span>
+              <h3>Engines &amp; Authorization</h3>
+            </div>
+            <div class="arch-nodes">
+              <span class="arch-node"><i class="fas fa-calculator"></i>lib/cricket_math.php (NRR · DLS)</span>
+              <span class="arch-node"><i class="fas fa-sliders"></i>points_rules.php (4 Presets)</span>
+              <span class="arch-node"><i class="fas fa-user-shield"></i>auth.php &amp; access.php</span>
+              <span class="arch-node"><i class="fas fa-database"></i>database/cricket_db.php</span>
+            </div>
+          </div>
+
+          <div class="arch-connector"><i class="fas fa-angles-down"></i></div>
+
+          <div class="arch-layer">
+            <div class="arch-meta">
+              <span class="arch-step">Layer 04 · Storage &amp; Cloud</span>
+              <h3>Persistence &amp; Integrations</h3>
+            </div>
+            <div class="arch-nodes">
+              <span class="arch-node"><i class="fas fa-table"></i>MySQL / TiDB (23 Tables)</span>
+              <span class="arch-node"><i class="fas fa-cloud-arrow-up"></i>Cloudinary Photo Uploads</span>
+              <span class="arch-node"><i class="fas fa-envelope"></i>Resend / Brevo Mailer</span>
+              <span class="arch-node"><i class="fab fa-docker"></i>Docker · Render · GH Actions</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tech Stack -->
+    <section class="band band-alt">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-microchip"></i> Technology Stack</div>
+            <h2 class="section-title">Pragmatic, Production-Tested Tools</h2>
+          </div>
+        </div>
+
+        <div class="stack-grid reveal">
+          <div class="stack-card">
+            <h3><i class="fas fa-server"></i>Backend &amp; Data</h3>
+            <div class="tag-cloud">
+              <span class="tech-tag">PHP 8.2</span>
+              <span class="tech-tag">PDO / MySQLi</span>
+              <span class="tech-tag">MySQL / TiDB</span>
+              <span class="tech-tag">SSE Streaming</span>
+              <span class="tech-tag">Apache2</span>
+              <span class="tech-tag">UTF8MB4</span>
+            </div>
+          </div>
+
+          <div class="stack-card">
+            <h3><i class="fas fa-cube"></i>3D &amp; Visualization</h3>
+            <div class="tag-cloud">
+              <span class="tech-tag">Three.js</span>
+              <span class="tech-tag">GSAP</span>
+              <span class="tech-tag">Chart.js</span>
+              <span class="tech-tag">HTML5 Canvas</span>
+              <span class="tech-tag">Web Audio API</span>
+              <span class="tech-tag">Web Speech API</span>
+            </div>
+          </div>
+
+          <div class="stack-card">
+            <h3><i class="fas fa-palette"></i>Frontend &amp; PWA</h3>
+            <div class="tag-cloud">
+              <span class="tech-tag">Bootstrap 5.3</span>
+              <span class="tech-tag">Outfit + Inter</span>
+              <span class="tech-tag">FontAwesome 6</span>
+              <span class="tech-tag">Service Worker v7</span>
+              <span class="tech-tag">Offline Queue</span>
+              <span class="tech-tag">OpenGraph Tags</span>
+            </div>
+          </div>
+
+          <div class="stack-card">
+            <h3><i class="fas fa-cloud"></i>Cloud &amp; DevOps</h3>
+            <div class="tag-cloud">
+              <span class="tech-tag">Docker</span>
+              <span class="tech-tag">Render Deploy</span>
+              <span class="tech-tag">GitHub Actions</span>
+              <span class="tech-tag">Cloudinary</span>
+              <span class="tech-tag">Resend / Brevo</span>
+              <span class="tech-tag">Razorpay HMAC</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Interactive Database Schema & API Explorer -->
+    <section class="band" id="database">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-database"></i> Technical Blueprint</div>
+            <h2 class="section-title">23 MySQL Tables &amp; 10 API Endpoints</h2>
+            <p class="section-desc">Search the real relational schema or copy any endpoint route directly from the repository.</p>
+          </div>
+        </div>
+
+        <div class="dual-grid reveal">
+          <div class="panel">
+            <div class="panel-head">
+              <h3><i class="fas fa-table" style="color:var(--emerald);margin-right:8px;"></i>Relational Schema</h3>
+              <span class="badge-subtle mono" id="tableCountBadge">23 tables</span>
+            </div>
+            <input type="search" class="search-input" id="schemaSearch" placeholder="Filter tables (e.g. fantasy, auction, ball, auth)...">
+            <div class="table-grid" id="schemaGrid"></div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h3><i class="fas fa-plug" style="color:var(--cyan);margin-right:8px;"></i>API &amp; SSE Surface</h3>
+              <span class="badge-subtle mono">10 routes</span>
+            </div>
+            <div class="api-list" id="apiList"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Security & Reliability -->
+    <section class="band band-alt">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-shield-halved"></i> Hardening &amp; Quality</div>
+            <h2 class="section-title">Built for Real Users &amp; Uptime</h2>
+          </div>
+        </div>
+
+        <div class="sec-grid reveal">
+          <div class="sec-card">
+            <i class="fas fa-lock"></i>
+            <h4>100% CSRF Coverage</h4>
+            <p>Cryptographic session tokens verified with <code class="mono">hash_equals()</code> across forms and state-changing JSON API calls.</p>
+          </div>
+          <div class="sec-card">
+            <i class="fas fa-user-check"></i>
+            <h4>RBAC &amp; Rate Limiting</h4>
+            <p>Role-based admin, organizer ownership checks, <code class="mono">session_regenerate_id()</code>, and DB-backed login attempt throttling.</p>
+          </div>
+          <div class="sec-card">
+            <i class="fas fa-key"></i>
+            <h4>Secure Password Resets</h4>
+            <p>SHA-256 hashed single-use expiring tokens delivered over HTTPS via Resend or Brevo transactional email APIs.</p>
+          </div>
+          <div class="sec-card">
+            <i class="fas fa-robot"></i>
+            <h4>CI &amp; Daily Backups</h4>
+            <p>GitHub Actions runs PHP 8.2 syntax lint on every push, executes <code class="mono">smoke_test.php</code>, and schedules DB backups.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Development Timeline -->
+    <section class="band" id="timeline">
+      <div class="container">
+        <div class="section-head reveal">
+          <div>
+            <div class="eyebrow"><i class="fas fa-timeline"></i> Engineering Journey</div>
+            <h2 class="section-title">From First Commit to Full Broadcast Suite</h2>
+            <p class="section-desc">Key milestones across 70 git commits from May 2026 to December 2026.</p>
+          </div>
+        </div>
+
+        <div class="timeline reveal">
+          <div class="tl-item">
+            <div class="tl-head">
+              <span class="tl-date">May 2026</span>
+              <span class="tl-badge">Foundation</span>
+            </div>
+            <h3>Core Platform, Docker &amp; Organizer Workflows</h3>
+            <p>Initial repository launch, Dockerfile for Render cloud deployment, MySQL UTF8MB4 schema hardening, photo uploads, organizer dashboards, and match setup flows.</p>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-head">
+              <span class="tl-date">Dec 16–17, 2026</span>
+              <span class="tl-badge">3D Live Engine</span>
+            </div>
+            <h3>Responsive 3D Scoreboard &amp; Match Animations</h3>
+            <p>Added animated 3D pitch running, boundary and six celebrations, live scoreboard sync into leaderboards &amp; Man of the Match, and responsive layouts across phones, tablets, and desktops.</p>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-head">
+              <span class="tl-date">Dec 21, 2026</span>
+              <span class="tl-badge">Rounds 1–5</span>
+            </div>
+            <h3>Broadcast Overhaul, Security, Auctions &amp; Analytics</h3>
+            <p>Shipped unified scoring presets, SSE streaming, offline PWA queue, NRR points table, OBS overlay, wagon wheel, fixture generator, ball editor/DLS, auction room, H2H &amp; records, <code class="mono">.htaccess</code> hardening, Resend/Brevo mailer, realistic 3D stadium &amp; umpires, sunset mode, jersey numbers, Razorpay webhooks, CI smoke tests, and broadcast dark UI redesign.</p>
+          </div>
+
+          <div class="tl-item">
+            <div class="tl-head">
+              <span class="tl-date">Dec 22, 2026</span>
+              <span class="tl-badge">Latest Release</span>
+            </div>
+            <h3>Fantasy XI, Live Auction TV &amp; Launch Polish</h3>
+            <p>Launched Fantasy XI contests with auto-lock &amp; private invite-code friend leagues, SSE Auction TV with 30s shot clock, H2H pitch heatmap, PDF match reports, 1080×1080 shareable player stat cards, 1-click demo seeder, OpenGraph previews, and PWA cache v7.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Final CTA -->
+    <section class="band">
+      <div class="container">
+        <div class="cta-box reveal">
+          <div class="eyebrow" style="justify-content:center;"><i class="fas fa-handshake"></i> Explore &amp; Connect</div>
+          <h2>Experience CricketPoints Live</h2>
+          <p>
+            Launch the deployed app, test the interactive 3D stadium showcase, browse the complete source code, or share this case study directly.
+          </p>
+          <div class="cta-actions">
+            <a href="https://cricket-point.onrender.com" target="_blank" rel="noopener" class="btn btn-primary">
+              <i class="fas fa-globe"></i> Open Live Deployment
+            </a>
+            <a href="https://github.com/Sp0520/Cricket_Point" target="_blank" rel="noopener" class="btn btn-outline-emerald">
+              <i class="fab fa-github"></i> GitHub Repository
+            </a>
+            <button type="button" class="btn btn-ghost" id="copySummaryBtn">
+              <i class="fas fa-copy"></i> Copy Portfolio Link Summary
+            </button>
+            <a href="mailto:snehptl2005@gmail.com" class="btn btn-ghost">
+              <i class="fas fa-envelope"></i> Contact Sneh Patel
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong style="color:var(--text);">CricketPoints (CPMS)</strong> · Engineered by Sneh Patel · 2026
+      </div>
+      <div class="footer-links">
+        <a href="../index.php">App Home</a>
+        <a href="../match_scoreboard.php?demo=1">3D Demo</a>
+        <a href="https://github.com/Sp0520/Cricket_Point/blob/main/docs/PORTFOLIO.md" target="_blank" rel="noopener">Markdown Case Study</a>
+        <a href="https://github.com/Sp0520/Cricket_Point" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://cricket-point.onrender.com" target="_blank" rel="noopener">Render Live</a>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Module Detail Modal -->
+  <div class="modal-backdrop" id="moduleModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="badge-subtle mono" id="modalCat" style="margin-bottom:8px;display:inline-flex;">Module</span>
+          <h3 id="modalTitle" style="font-size:1.45rem;">Module Title</h3>
+        </div>
+        <button type="button" class="modal-close" id="modalClose" aria-label="Close modal">&times;</button>
+      </div>
+      <p id="modalDesc" style="color:var(--muted);margin-top:0;"></p>
+      <div style="margin:18px 0;">
+        <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--emerald);font-weight:700;margin-bottom:10px;">Key Capabilities</div>
+        <ul class="check-list" id="modalHighlights"></ul>
+      </div>
+      <div>
+        <div style="font-size:0.74rem;text-transform:uppercase;letter-spacing:0.1em;color:var(--cyan);font-weight:700;margin-bottom:8px;">Source Files</div>
+        <div class="feature-files" id="modalFiles" style="border-top:none;padding-top:0;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast">Copied to clipboard!</div>
+
+  <script src="script.js"></script>
+</body>
+</html>
