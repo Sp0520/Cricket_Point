@@ -37,6 +37,31 @@ $liveBowlPlayers = [];
 $liveScorePlayersMap = [];
 $liveGullyInitial = null;
 $liveWicketsLimit = 10;
+$myFantasyScore = null;
+if (!$isDemoMode && !empty($_SESSION['user']['id']) && $match_id > 0) {
+    try {
+        require_once __DIR__ . '/lib/cricket_math.php';
+        $uid = (int)$_SESSION['user']['id'];
+        $stFx = $pdo->prepare('SELECT id, team_name, captain_player_id, vice_captain_player_id FROM fantasy_teams WHERE user_id = :u AND match_id = :m LIMIT 1');
+        $stFx->execute([':u' => $uid, ':m' => $match_id]);
+        $fxRow = $stFx->fetch();
+        if ($fxRow) {
+            $stFp = $pdo->prepare('SELECT player_id FROM fantasy_team_players WHERE fantasy_team_id = :ftid');
+            $stFp->execute([':ftid' => (int)$fxRow['id']]);
+            $pIds = array_map('intval', array_column($stFp->fetchAll() ?: [], 'player_id'));
+            $ptsMap = [];
+            $stPt = $pdo->prepare('SELECT player_id, COALESCE(SUM(points), 0) AS pts FROM player_match_stats WHERE match_id = :m GROUP BY player_id');
+            $stPt->execute([':m' => $match_id]);
+            foreach ($stPt->fetchAll() ?: [] as $pr) $ptsMap[(int)$pr['player_id']] = (float)$pr['pts'];
+            $calc = cp_score_fantasy_team($ptsMap, $pIds, (int)$fxRow['captain_player_id'], (int)$fxRow['vice_captain_player_id']);
+            $myFantasyScore = [
+                'team_name' => (string)$fxRow['team_name'],
+                'total_points' => $calc['total_points'],
+            ];
+        }
+    } catch (Throwable $e) {
+    }
+}
 
 if (!$isDemoMode) {
     $ballCount = 0;
@@ -437,7 +462,40 @@ require_once __DIR__ . '/header.php';
             <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-bold" id="cp3dNbBtn">No Ball</button>
             <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold" id="cp3dWicketBtn"><i class="fas fa-burst me-1"></i>WICKET</button>
             <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3 ms-auto" id="cp3dUndoBtn"><i class="fas fa-rotate-left me-1"></i>Undo</button>
+            <?php if ((int)($liveGullyInitial['innings'] ?? 1) === 1): ?>
+                <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3" id="cp3dEndInn1Btn"><i class="fas fa-flag-checkered me-1"></i>End 1st Inn</button>
+            <?php endif; ?>
         </div>
+
+        <!-- Optional Quick Shot Direction & Pitch Length Pad (populates Wagon 3D & Pitch Map!) -->
+        <div class="d-flex flex-wrap align-items-center gap-2 mt-2 pt-2 border-top border-secondary border-opacity-25">
+            <span class="small cp-muted">Shot Zone:</span>
+            <select id="cp3dShotZone" class="form-select form-select-sm" style="width:auto;min-width:130px;">
+                <option value="">Auto</option>
+                <option value="0">Straight (0°)</option>
+                <option value="45">Extra Cover (45°)</option>
+                <option value="90">Point / Off (90°)</option>
+                <option value="135">Third Man (135°)</option>
+                <option value="180">Fine Leg (180°)</option>
+                <option value="225">Square Leg (225°)</option>
+                <option value="270">Mid-Wicket (270°)</option>
+                <option value="315">Long-On (315°)</option>
+            </select>
+            <span class="small cp-muted ms-1">Pitch Length:</span>
+            <select id="cp3dPitchLen" class="form-select form-select-sm" style="width:auto;min-width:120px;">
+                <option value="">Auto</option>
+                <option value="86">Yorker</option>
+                <option value="70">Full</option>
+                <option value="52">Good</option>
+                <option value="30">Short</option>
+            </select>
+        </div>
+        <form id="cp3dEndInn1Form" method="post" action="live_score_board.php" class="d-none">
+            <?= csrf_field() ?>
+            <input type="hidden" name="action" value="prepare_second_innings">
+            <input type="hidden" name="match_id" value="<?= (int)$match_id ?>">
+            <input type="hidden" name="gully_json" id="cp3dEndInn1Json">
+        </form>
 
         <!-- No Ball Drawer -->
         <div id="cp3dNbBox" class="mt-3 p-2 rounded border border-warning border-opacity-50 d-none" style="background: rgba(120,53,15,0.2);">
@@ -648,6 +706,9 @@ require_once __DIR__ . '/header.php';
                                 <button class="nav-link" id="nav-pship-tab" data-bs-toggle="tab" data-bs-target="#nav-pship" type="button" role="tab">
                                     <i class="fas fa-handshake me-1"></i> Partnerships
                                 </button>
+                                <button class="nav-link" id="nav-overs-tab" data-bs-toggle="tab" data-bs-target="#nav-overs" type="button" role="tab">
+                                    <i class="fas fa-list-ol me-1"></i> Over-by-Over
+                                </button>
                             </div>
                         </nav>
                         <div class="tab-content mt-3">
@@ -679,6 +740,11 @@ require_once __DIR__ . '/header.php';
                                     <div class="cp-muted small text-center py-3">Partnerships appear once balls are recorded.</div>
                                 </div>
                             </div>
+                            <div class="tab-pane fade" id="nav-overs" role="tabpanel">
+                                <div id="overByOverStrip" class="vstack gap-2">
+                                    <div class="cp-muted small text-center py-3">Over-by-over summary appears once balls are recorded.</div>
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -689,6 +755,23 @@ require_once __DIR__ . '/header.php';
         <div class="col-12 col-xl-4">
             <div class="row g-3">
                 <!-- Live Fan Reactions & Winner Poll -->
+                <?php if ($myFantasyScore !== null): ?>
+                <div class="col-12 col-md-6 col-xl-12">
+                    <div class="card glass-card p-3 border border-warning border-opacity-50">
+                        <div class="d-flex justify-content-between align-items-center gap-2">
+                            <div>
+                                <div class="small text-warning fw-bold text-uppercase"><i class="fas fa-gamepad me-1"></i>My Fantasy XI</div>
+                                <div class="fw-bold text-white"><?= h($myFantasyScore['team_name']) ?></div>
+                            </div>
+                            <div class="text-end">
+                                <div class="h4 fw-bold text-warning mb-0"><?= number_format((float)$myFantasyScore['total_points'], 1) ?></div>
+                                <a href="fantasy.php?match_id=<?= (int)$match_id ?>" class="small text-info text-decoration-none">View Leaderboard →</a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <?php endif; ?>
+
                 <?php if (!$isDemoMode && $match_id > 0): ?>
                 <div class="col-12 col-md-6 col-xl-12">
                     <div class="card glass-card p-3">
@@ -704,8 +787,8 @@ require_once __DIR__ . '/header.php';
                         </div>
                         <div class="small cp-muted mb-2">Who wins this match?</div>
                         <div class="d-flex gap-2 mb-2">
-                            <button type="button" class="btn btn-sm btn-outline-success flex-fill" onclick="CPFanBar.vote(<?= $match_id ?>, 'team_a')">Team A</button>
-                            <button type="button" class="btn btn-sm btn-outline-info flex-fill" onclick="CPFanBar.vote(<?= $match_id ?>, 'team_b')">Team B</button>
+                            <button type="button" class="btn btn-sm btn-outline-success flex-fill text-truncate" id="pollBtnA" onclick="CPFanBar.vote(<?= $match_id ?>, 'team_a')"><?= h((string)($match['batting_team_name'] ?? 'Team A')) ?></button>
+                            <button type="button" class="btn btn-sm btn-outline-info flex-fill text-truncate" id="pollBtnB" onclick="CPFanBar.vote(<?= $match_id ?>, 'team_b')"><?= h((string)($match['bowling_team_name'] ?? 'Team B')) ?></button>
                         </div>
                         <div class="progress" style="height: 10px; background: rgba(255,255,255,0.08);">
                             <div id="cpPollBarA" class="progress-bar bg-success" style="width:50%"></div>
@@ -1464,6 +1547,37 @@ function updateGraphs(data) {
         runRateChart.update('none');
     }
 
+    // Update Over-by-Over summary strip
+    const ovoEl = document.getElementById('overByOverStrip');
+    if (ovoEl && Array.isArray(data.graph_run_rate?.runs) && data.graph_run_rate.runs.length > 0) {
+        const labels = data.graph_run_rate.labels || [];
+        ovoEl.innerHTML = data.graph_run_rate.runs.map((r, i) => {
+            const ovLbl = labels[i] || `Ov ${i + 1}`;
+            const num = Number(r || 0);
+            const badgeCls = num >= 12 ? 'bg-success text-dark' : (num <= 3 ? 'bg-secondary' : 'bg-info text-dark');
+            return `<div class="d-flex justify-content-between align-items-center px-3 py-2 rounded" style="background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.07);">
+                <span class="fw-semibold text-white">${ovLbl}</span>
+                <span class="badge ${badgeCls} px-3">${num} run${num === 1 ? '' : 's'}</span>
+            </div>`;
+        }).reverse().join('');
+    }
+    // Check live milestones (50 / 100 / 3W / 5W)
+    if (field3d && typeof window._lastMilestoneKey === 'undefined') window._lastMilestoneKey = '';
+    const stRunsNow = Number(data.next_striker?.runs ?? 0);
+    const stNameNow = data.next_striker?.name || 'Batter';
+    const bwWktsNow = Number(data.bowler?.wickets ?? 0);
+    const bwNameNow = data.bowler?.name || 'Bowler';
+    let msKey = '', msTitle = '', msSub = '';
+    if (stRunsNow >= 100 && stRunsNow < 107) { msKey = `100-${stNameNow}`; msTitle = 'CENTURY!'; msSub = `${stNameNow} reaches 100!`; }
+    else if (stRunsNow >= 50 && stRunsNow < 57) { msKey = `50-${stNameNow}`; msTitle = 'FIFTY!'; msSub = `${stNameNow} raises the bat!`; }
+    else if (bwWktsNow === 5) { msKey = `5w-${bwNameNow}`; msTitle = '5-WICKET HAUL!'; msSub = `${bwNameNow} takes 5 wickets!`; }
+    else if (bwWktsNow === 3) { msKey = `3w-${bwNameNow}`; msTitle = '3-WICKET HAUL!'; msSub = `${bwNameNow} strikes thrice!`; }
+    if (msKey && window._lastMilestoneKey !== msKey && field3d && typeof field3d.triggerBanner === 'function') {
+        window._lastMilestoneKey = msKey;
+        field3d.triggerBanner(msTitle, '#facc15', msSub);
+        if (window.CPFanBar) CPFanBar.speak(`${msTitle} ${msSub}`);
+    }
+
     // Update Partnership History strip
     const pHistEl = document.getElementById('partnershipsHistory');
     if (pHistEl && Array.isArray(data.graph_worm) && data.graph_worm.length > 0) {
@@ -2046,7 +2160,15 @@ function setupRadarClick() {
             if (bowlCount > 1) { gState.bowler_id = 0; setNotice('Over complete! Pick a new Bowler above.'); }
         }
         const idx = Math.max(0, gState.balls - 1);
-        saveAndRefresh({ id: Date.now(), over: Math.floor(idx / 6), ball: (idx % 6) + 1, runs: r, extras: 0, total_runs: r, extra_type: 'none', is_wicket: false, wicket_type: 'none' });
+        const zoneSel = document.getElementById('cp3dShotZone');
+        const lenSel = document.getElementById('cp3dPitchLen');
+        const spAngle = (zoneSel && zoneSel.value !== '') ? Number(zoneSel.value) : null;
+        const spDist = spAngle !== null ? (r >= 6 ? 96 : (r === 4 ? 90 : (r >= 2 ? 55 : 32))) : null;
+        const spPy = (lenSel && lenSel.value !== '') ? Number(lenSel.value) : null;
+        const spPx = spPy !== null ? 50 : null;
+        if (zoneSel) zoneSel.value = '';
+        if (lenSel) lenSel.value = '';
+        saveAndRefresh({ id: Date.now(), over: Math.floor(idx / 6), ball: (idx % 6) + 1, runs: r, extras: 0, total_runs: r, extra_type: 'none', is_wicket: false, wicket_type: 'none', shot_angle: spAngle, shot_distance: spDist, pitch_x: spPx, pitch_y: spPy });
     }
 
     function addWide() {
@@ -2232,6 +2354,14 @@ function setupRadarClick() {
         setNotice('Last ball undone.');
         saveAndRefresh(null, true);
     });
+    const endInn1Btn = document.getElementById('cp3dEndInn1Btn');
+    if (endInn1Btn) {
+        endInn1Btn.addEventListener('click', () => {
+            if (!confirm('End 1st Innings now and swap teams for the 2nd Innings?')) return;
+            document.getElementById('cp3dEndInn1Json').value = JSON.stringify(gState);
+            document.getElementById('cp3dEndInn1Form').submit();
+        });
+    }
 
     // Keyboard shortcuts for fast scoring in 3D Live (0-6, W = wicket, U = undo)
     document.addEventListener('keydown', (e) => {

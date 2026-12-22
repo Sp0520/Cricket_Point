@@ -473,6 +473,10 @@ require_once __DIR__ . '/header.php';
       <span><i class="fas fa-lock me-2"></i><strong>Match Locked:</strong> This match is <code><?= h(strtoupper((string)($selectedMatch['status'] ?? 'locked'))) ?></code> — Fantasy XI edits are locked for fair play.</span>
       <?php if ($isAdmin): ?><span class="small">Admin can tick override below if needed.</span><?php endif; ?>
     </div>
+  <?php else: ?>
+    <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span><i class="fas fa-circle-check me-2"></i><strong>OPEN FOR PICKS:</strong> Match status is <code><?= h(strtoupper((string)($selectedMatch['status'] ?? 'scheduled'))) ?></code> — picks lock automatically when play goes LIVE.</span>
+    </div>
   <?php endif; ?>
 
   <div class="row g-4">

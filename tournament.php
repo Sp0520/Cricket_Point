@@ -17,7 +17,7 @@ foreach ($tournaments as $t) {
 }
 
 $matches = [];
-$caps = ['mvp' => null, 'orange' => null, 'purple' => null];
+$caps = ['mvp' => null, 'orange' => null, 'purple' => null, 'fielding' => null];
 if ($tournament) {
     $st = $pdo->prepare('
         SELECT m.*, p.full_name AS mom_name
@@ -34,7 +34,8 @@ if ($tournament) {
             SELECT p.id, p.full_name, p.photo_path,
                    COALESCE(SUM(s.points),0) AS pts,
                    COALESCE(SUM(s.runs),0) AS runs,
-                   COALESCE(SUM(s.wickets),0) AS wkts
+                   COALESCE(SUM(s.wickets),0) AS wkts,
+                   COALESCE(SUM(s.catches + s.runouts + s.stumpings),0) AS dism
             FROM player_match_stats s
             JOIN matches m ON m.id = s.match_id
             JOIN players p ON p.id = s.player_id
@@ -49,6 +50,7 @@ if ($tournament) {
     $caps['mvp'] = $qCap('pts DESC, runs DESC');
     $caps['orange'] = $qCap('runs DESC, pts DESC');
     $caps['purple'] = $qCap('wkts DESC, pts DESC');
+    $caps['fielding'] = $qCap('dism DESC, pts DESC');
 }
 
 require_once __DIR__ . '/header.php';
@@ -93,14 +95,14 @@ require_once __DIR__ . '/header.php';
 
   <!-- Caps Spotlight -->
   <div class="row g-3 mb-4">
-    <?php foreach ([['mvp','MVP Leader','warning','pts','pts'],['orange','Orange Cap','danger','runs','runs'],['purple','Purple Cap','info','wkts','wkts']] as [$k,$lbl,$col,$field,$unit]): ?>
-      <div class="col-md-4">
-        <div class="cp-card p-4 border border-<?= $col ?> border-opacity-50 h-100">
+    <?php foreach ([['mvp','MVP Leader','warning','pts','pts'],['orange','Orange Cap','danger','runs','runs'],['purple','Purple Cap','info','wkts','wkts'],['fielding','Golden Gloves','success','dism','dism']] as [$k,$lbl,$col,$field,$unit]): ?>
+      <div class="col-6 col-lg-3">
+        <div class="cp-card p-3 p-md-4 border border-<?= $col ?> border-opacity-50 h-100">
           <div class="small text-<?= $col ?> fw-bold text-uppercase mb-1"><?= h($lbl) ?></div>
           <?php if ($caps[$k]): ?>
-            <div class="d-flex justify-content-between align-items-center">
-              <a href="player.php?id=<?= (int)$caps[$k]['id'] ?>" class="h5 fw-bold text-white text-decoration-none mb-0"><?= h((string)$caps[$k]['full_name']) ?></a>
-              <span class="badge bg-<?= $col ?> text-dark fs-6"><?= (int)$caps[$k][$field] ?> <?= h($unit) ?></span>
+            <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+              <a href="player.php?id=<?= (int)$caps[$k]['id'] ?>" class="h6 fw-bold text-white text-decoration-none mb-0"><?= h((string)$caps[$k]['full_name']) ?></a>
+              <span class="badge bg-<?= $col ?> text-dark"><?= (int)$caps[$k][$field] ?> <?= h($unit) ?></span>
             </div>
           <?php else: ?>
             <div class="cp-muted small">Waiting for match stats</div>

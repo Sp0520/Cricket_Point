@@ -557,31 +557,63 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $bWktType = $bIsWkt ? (string)($lb['wicket_type'] ?? 'bowled') : 'none';
                     if (!in_array($bWktType, ['none','bowled','caught','lbw','run_out','stumped','hit_wicket','other'], true)) $bWktType = 'other';
                     $bFielderId = ($bIsWkt && !empty($lb['fielder_id'])) ? (int)$lb['fielder_id'] : null;
+                    $hasSpCols = has_table_column($pdo, 'ball_by_ball', 'shot_angle');
+                    $bAngle = ($hasSpCols && isset($lb['shot_angle']) && $lb['shot_angle'] !== null && $lb['shot_angle'] !== '') ? (float)$lb['shot_angle'] : null;
+                    $bDist = ($hasSpCols && isset($lb['shot_distance']) && $lb['shot_distance'] !== null && $lb['shot_distance'] !== '') ? (float)$lb['shot_distance'] : null;
+                    $bPx = ($hasSpCols && isset($lb['pitch_x']) && $lb['pitch_x'] !== null && $lb['pitch_x'] !== '') ? (float)$lb['pitch_x'] : null;
+                    $bPy = ($hasSpCols && isset($lb['pitch_y']) && $lb['pitch_y'] !== null && $lb['pitch_y'] !== '') ? (float)$lb['pitch_y'] : null;
 
                     $dupChk = $pdo->prepare('SELECT COUNT(*) FROM ball_by_ball WHERE match_id = :mid AND innings = :inn AND over_number = :ov AND ball_number = :bl AND runs_off_bat = :r AND is_wicket = :w');
                     $dupChk->execute([':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall, ':r' => $bRuns, ':w' => $bIsWkt]);
                     if ((int)$dupChk->fetchColumn() === 0) {
-                        $pdo->prepare('
-                            INSERT INTO ball_by_ball (
-                                match_id, innings, over_number, ball_number,
-                                bowler_id, striker_id, non_striker_id,
-                                runs_off_bat, extras, extra_type,
-                                is_wicket, wicket_type, fielder_id, total_runs, is_legal
-                            ) VALUES (
-                                :mid, :inn, :ov, :bl,
-                                :bw, :st, :ns,
-                                :rob, :ex, :et,
-                                :iw, :wt, :fid, :tot, :leg
-                            )
-                        ')->execute([
-                            ':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall,
-                            ':bw' => ((int)($decoded['bowler_id'] ?? 0)) ?: null,
-                            ':st' => ((int)($decoded['striker_id'] ?? 0)) ?: null,
-                            ':ns' => ((int)($decoded['non_striker_id'] ?? 0)) ?: null,
-                            ':rob' => $bRuns, ':ex' => $bExtras, ':et' => $bExtra,
-                            ':iw' => $bIsWkt, ':wt' => $bWktType, ':fid' => $bFielderId ?: null,
-                            ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
-                        ]);
+                        if ($hasSpCols) {
+                            $pdo->prepare('
+                                INSERT INTO ball_by_ball (
+                                    match_id, innings, over_number, ball_number,
+                                    bowler_id, striker_id, non_striker_id,
+                                    runs_off_bat, extras, extra_type,
+                                    is_wicket, wicket_type, fielder_id, total_runs, is_legal,
+                                    shot_angle, shot_distance, pitch_x, pitch_y
+                                ) VALUES (
+                                    :mid, :inn, :ov, :bl,
+                                    :bw, :st, :ns,
+                                    :rob, :ex, :et,
+                                    :iw, :wt, :fid, :tot, :leg,
+                                    :sa, :sd, :px, :py
+                                )
+                            ')->execute([
+                                ':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall,
+                                ':bw' => ((int)($decoded['bowler_id'] ?? 0)) ?: null,
+                                ':st' => ((int)($decoded['striker_id'] ?? 0)) ?: null,
+                                ':ns' => ((int)($decoded['non_striker_id'] ?? 0)) ?: null,
+                                ':rob' => $bRuns, ':ex' => $bExtras, ':et' => $bExtra,
+                                ':iw' => $bIsWkt, ':wt' => $bWktType, ':fid' => $bFielderId ?: null,
+                                ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
+                                ':sa' => $bAngle, ':sd' => $bDist, ':px' => $bPx, ':py' => $bPy,
+                            ]);
+                        } else {
+                            $pdo->prepare('
+                                INSERT INTO ball_by_ball (
+                                    match_id, innings, over_number, ball_number,
+                                    bowler_id, striker_id, non_striker_id,
+                                    runs_off_bat, extras, extra_type,
+                                    is_wicket, wicket_type, fielder_id, total_runs, is_legal
+                                ) VALUES (
+                                    :mid, :inn, :ov, :bl,
+                                    :bw, :st, :ns,
+                                    :rob, :ex, :et,
+                                    :iw, :wt, :fid, :tot, :leg
+                                )
+                            ')->execute([
+                                ':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall,
+                                ':bw' => ((int)($decoded['bowler_id'] ?? 0)) ?: null,
+                                ':st' => ((int)($decoded['striker_id'] ?? 0)) ?: null,
+                                ':ns' => ((int)($decoded['non_striker_id'] ?? 0)) ?: null,
+                                ':rob' => $bRuns, ':ex' => $bExtras, ':et' => $bExtra,
+                                ':iw' => $bIsWkt, ':wt' => $bWktType, ':fid' => $bFielderId ?: null,
+                                ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
+                            ]);
+                        }
                     }
                 }
                 }

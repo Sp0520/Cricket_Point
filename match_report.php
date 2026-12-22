@@ -127,9 +127,12 @@ usort($bowlers, static fn($a, $b) => (int)$b['wickets'] <=> (int)$a['wickets']);
 </head>
 <body>
   <div class="container">
-    <div class="no-print d-flex justify-content-between align-items-center mx-auto mt-3" style="max-width:900px;">
+    <div class="no-print d-flex flex-wrap justify-content-between align-items-center gap-2 mx-auto mt-3" style="max-width:900px;">
       <a href="match.php?id=<?= $matchId ?>" class="btn btn-outline-dark btn-sm"><i class="fas fa-arrow-left me-1"></i> Back to Match</a>
-      <button type="button" onclick="window.print()" class="btn btn-success btn-sm px-4"><i class="fas fa-print me-1"></i> Print / Save as PDF</button>
+      <div class="d-flex gap-2">
+        <button type="button" id="copyWaBtn" onclick="copyWhatsAppSummary()" class="btn btn-outline-success btn-sm px-3"><i class="fab fa-whatsapp me-1"></i> Copy WhatsApp Summary</button>
+        <button type="button" onclick="window.print()" class="btn btn-success btn-sm px-4"><i class="fas fa-print me-1"></i> Print / Save as PDF</button>
+      </div>
     </div>
 
     <div class="report-sheet">
@@ -270,5 +273,37 @@ usort($bowlers, static fn($a, $b) => (int)$b['wickets'] <=> (int)$a['wickets']);
       </div>
     </div>
   </div>
+  <script>
+  function copyWhatsAppSummary() {
+    const lines = [
+      <?= json_encode('MATCH REPORT: ' . (string)$match['match_name']) ?>,
+      <?php if (!empty($match['result_summary'])): ?>
+      <?= json_encode('Result: ' . (string)$match['result_summary']) ?>,
+      <?php endif; ?>
+      <?php foreach ($inningsSummary as $inn => $sum): ?>
+      <?= json_encode("Innings {$inn}: {$sum['runs']}/{$sum['wkts']} ({$sum['last_ov']} ov)") ?>,
+      <?php endforeach; ?>
+      <?= json_encode('Man of the Match: ' . (string)($match['mom_name'] ?? 'TBD') . ' (' . (int)($match['man_of_match_points'] ?? 0) . ' pts)') ?>,
+      <?php $topBatR = $batters ? reset($batters) : null; if ($topBatR): ?>
+      <?= json_encode('Top Batter: ' . (string)$topBatR['full_name'] . ' - ' . (int)$topBatR['runs'] . ' runs') ?>,
+      <?php endif; ?>
+      <?php $topBowlR = $bowlers ? reset($bowlers) : null; if ($topBowlR): ?>
+      <?= json_encode('Top Bowler: ' . (string)$topBowlR['full_name'] . ' - ' . (int)$topBowlR['wickets'] . ' wkts') ?>,
+      <?php endif; ?>
+      'Live Report: ' + window.location.href
+    ];
+    const text = lines.join('\n');
+    const btn = document.getElementById('copyWaBtn');
+    const done = () => { if (btn) { btn.innerHTML = '<i class="fas fa-check me-1"></i> Copied!'; setTimeout(() => { btn.innerHTML = '<i class="fab fa-whatsapp me-1"></i> Copy WhatsApp Summary'; }, 2000); } };
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(done).catch(() => {});
+    } else {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (e) {}
+      document.body.removeChild(ta);
+    }
+  }
+  </script>
 </body>
 </html>
