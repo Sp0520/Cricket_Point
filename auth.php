@@ -83,6 +83,7 @@ function login_user(array $userRow): void
 
         'id' => (int)$userRow['id'],
         'name' => (string)$userRow['name'],
+        'username' => (string)($userRow['username'] ?? ''),
         'email' => (string)($userRow['email'] ?? ''),
         'phone' => isset($userRow['phone']) ? (string)$userRow['phone'] : null,
         'role' => (string)$userRow['role'],

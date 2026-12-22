@@ -5,6 +5,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/contact_util.php';
 require_once __DIR__ . '/upload.php';
+require_once __DIR__ . '/lib/oauth_helper.php';
 
 if (is_logged_in()) {
     header('Location: ' . url_for('index.php'));
@@ -17,6 +18,7 @@ $ok = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     require_csrf_token();
     $name = trim((string)($_POST['name'] ?? ''));
+    $username = strtolower(trim((string)($_POST['username'] ?? '')));
     $email = strtolower(trim((string)($_POST['email'] ?? '')));
     $phoneRaw = trim((string)($_POST['phone'] ?? ''));
     $phone = normalized_contact_phone($phoneRaw);
@@ -25,8 +27,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($name === '' || $pass === '' || $pass2 === '') {
         $err = 'Please fill all required fields.';
-    } elseif ($email === '' && $phone === null) {
-        $err = 'Provide email or mobile number.';
+    } elseif ($username !== '' && !preg_match('/^[a-z0-9._-]{3,30}$/', $username)) {
+        $err = 'Username must be 3–30 characters (letters, numbers, dot, underscore, hyphen).';
+    } elseif ($email === '' && $phone === null && $username === '') {
+        $err = 'Provide email, username, or mobile number.';
     } elseif ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         $err = 'Please enter a valid email.';
     } elseif ($phoneRaw !== '' && $phone === null) {
@@ -39,8 +43,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $err = 'Password must contain at least one uppercase letter.';
     } else {
         $pdo = db();
+        cp_oauth_ensure_columns($pdo);
         $pdo->beginTransaction();
         try {
+            if ($username !== '') {
+                $st = $pdo->prepare('SELECT id FROM users WHERE username = :u LIMIT 1');
+                $st->execute([':u' => $username]);
+                if ($st->fetch()) {
+                    throw new RuntimeException('Username is already taken.');
+                }
+            }
             if ($email !== '') {
                 $st = $pdo->prepare('SELECT id FROM users WHERE email = :e LIMIT 1');
                 $st->execute([':e' => $email]);
@@ -71,9 +83,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
 
             $hash = password_hash($pass, PASSWORD_DEFAULT);
-            $st = $pdo->prepare('INSERT INTO users (name, email, phone, password_hash, role, player_id) VALUES (:n, :e, :p, :h, :r, :pid)');
+            $st = $pdo->prepare('INSERT INTO users (name, username, email, phone, password_hash, role, player_id) VALUES (:n, :u, :e, :p, :h, :r, :pid)');
             $st->execute([
                 ':n' => $name,
+                ':u' => $username !== '' ? $username : null,
                 ':e' => $email !== '' ? $email : null,
                 ':p' => $phone,
                 ':h' => $hash,
@@ -87,6 +100,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             login_user([
                 'id' => $userId,
                 'name' => $name,
+                'username' => $username,
                 'email' => $email !== '' ? $email : '',
                 'phone' => $phone,
                 'role' => 'player',
@@ -118,11 +132,33 @@ require_once __DIR__ . '/header.php';
         <div class="alert alert-danger"><?= h($err) ?></div>
       <?php endif; ?>
 
+      <div class="d-grid gap-2 mb-3">
+        <a href="oauth_google.php" class="btn btn-outline-light d-flex align-items-center justify-content-center gap-2 py-2">
+          <i class="fab fa-google text-danger"></i>
+          <span>Sign up with Google</span>
+        </a>
+        <a href="oauth_facebook.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 py-2">
+          <i class="fab fa-facebook"></i>
+          <span>Sign up with Facebook</span>
+        </a>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 my-3 cp-muted small">
+        <hr class="flex-fill border-secondary m-0">
+        <span>OR REGISTER MANUALLY</span>
+        <hr class="flex-fill border-secondary m-0">
+      </div>
+
       <form method="post" enctype="multipart/form-data" class="row g-3">
         <?= csrf_field() ?>
         <div class="col-12">
           <label class="form-label">Full Name *</label>
           <input data-autofocus class="form-control" name="name" value="<?= h($_POST['name'] ?? '') ?>" required>
+        </div>
+        <div class="col-12">
+          <label class="form-label">Username</label>
+          <input class="form-control" name="username" value="<?= h($_POST['username'] ?? '') ?>" placeholder="e.g. rohit_45">
+          <div class="form-text cp-muted">3–30 chars (letters, numbers, dot, underscore, hyphen). Use it to log in anytime.</div>
         </div>
         <div class="col-12">
           <label class="form-label">Email</label>

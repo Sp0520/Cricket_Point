@@ -3,6 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/lib/oauth_helper.php';
 
 if (is_logged_in()) {
 
@@ -31,7 +32,10 @@ if (is_logged_in()) {
     exit;
 }
 
-$err = '';
+$err = trim((string)($_GET['oauth_error'] ?? ''));
+$infoMsg = trim((string)($_GET['oauth_msg'] ?? ''));
+$googleReady = cp_oauth_config('google')['configured'];
+$facebookReady = cp_oauth_config('facebook')['configured'];
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $ip = (string)($_SERVER['REMOTE_ADDR'] ?? 'unknown');
@@ -41,11 +45,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!verify_csrf_token()) {
         $err = 'Security token expired. Please refresh the page and try again.';
     } elseif ($login === '' || $pass === '') {
-        $err = 'Email/mobile and password are required.';
+        $err = 'Email, username, or mobile and password are required.';
     } else {
         // Rate limit: max 5 failed attempts per 15 minutes per IP (DB + session fallback)
         $tooMany = false;
         $pdo = db();
+        cp_oauth_ensure_columns($pdo);
         try {
             $rl = $pdo->prepare('SELECT COUNT(*) FROM login_attempts WHERE ip_address = :ip AND attempted_at >= (NOW() - INTERVAL 15 MINUTE)');
             $rl->execute([':ip' => $ip]);
@@ -61,16 +66,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $err = 'Too many failed login attempts. Please wait 15 minutes and try again.';
         } else {
             $isEmail = filter_var($login, FILTER_VALIDATE_EMAIL) !== false;
-            $query = $isEmail
-                ? 'SELECT * FROM users WHERE email = :value LIMIT 1'
-                : 'SELECT * FROM users WHERE phone = :value LIMIT 1';
-
-            $st = $pdo->prepare($query);
-            $st->execute([':value' => $login]);
+            if ($isEmail) {
+                $st = $pdo->prepare('SELECT * FROM users WHERE email = :value LIMIT 1');
+                $st->execute([':value' => strtolower($login)]);
+            } else {
+                $st = $pdo->prepare('SELECT * FROM users WHERE username = :uname OR phone = :phone LIMIT 1');
+                $st->execute([':uname' => strtolower($login), ':phone' => $login]);
+            }
             $u = $st->fetch();
 
             if (!$u || !password_verify($pass, (string)$u['password_hash'])) {
-                $err = 'Invalid email/mobile or password.';
+                $err = 'Invalid email, username, mobile, or password.';
                 try {
                     $pdo->prepare('INSERT INTO login_attempts (ip_address, identifier) VALUES (:ip, :id)')
                         ->execute([':ip' => $ip, ':id' => substr($login, 0, 190)]);
@@ -118,16 +124,38 @@ require_once __DIR__ . '/header.php';
       <?php if ($err): ?>
         <div class="alert alert-danger"><?= h($err) ?></div>
       <?php endif; ?>
+      <?php if ($infoMsg): ?>
+        <div class="alert alert-warning"><?= h($infoMsg) ?></div>
+      <?php endif; ?>
+
+      <div class="d-grid gap-2 mb-3">
+        <a href="oauth_google.php" class="btn btn-outline-light d-flex align-items-center justify-content-center gap-2 py-2">
+          <i class="fab fa-google text-danger"></i>
+          <span>Continue with Google</span>
+          <?php if (!$googleReady): ?><span class="badge bg-secondary ms-1" style="font-size:10px;">Setup</span><?php endif; ?>
+        </a>
+        <a href="oauth_facebook.php" class="btn btn-outline-primary d-flex align-items-center justify-content-center gap-2 py-2">
+          <i class="fab fa-facebook"></i>
+          <span>Continue with Facebook</span>
+          <?php if (!$facebookReady): ?><span class="badge bg-secondary ms-1" style="font-size:10px;">Setup</span><?php endif; ?>
+        </a>
+      </div>
+
+      <div class="d-flex align-items-center gap-2 my-3 cp-muted small">
+        <hr class="flex-fill border-secondary m-0">
+        <span>OR LOGIN WITH PASSWORD</span>
+        <hr class="flex-fill border-secondary m-0">
+      </div>
 
       <form method="post" class="row g-3">
         <?= csrf_field() ?>
         <div class="col-12">
-          <label class="form-label">Email or Mobile</label>
+          <label class="form-label">Email, Username, or Mobile</label>
           <input class="form-control"
                  type="text"
                  name="login"
                  value="<?= h($_POST['login'] ?? '') ?>"
-                 placeholder="Enter your email or mobile"
+                 placeholder="Enter email, username, or mobile"
                  required>
         </div>
 
