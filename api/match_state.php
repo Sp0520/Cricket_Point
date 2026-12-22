@@ -45,11 +45,21 @@ try {
     $stHistory->execute([':match_id' => $match_id, ':innings' => $innings]);
     $historyBalls = $stHistory->fetchAll() ?: [];
 
-    // If ball_by_ball has no records yet, fall back to live_score_board gully_state
-    if (count($historyBalls) === 0) {
-        $gullyState = !empty($match['gully_state'])
-            ? json_decode((string)$match['gully_state'], true)
-            : null;
+    // Prefer gully_state as the live source of truth when live_score_board.php is actively scoring
+    // (keeps Wides, No Balls, Free Hits, Run Outs, Caught Out & Undos 100% synced even after the
+    // best-effort bridge inserts rows into ball_by_ball).
+    $gullyState = !empty($match['gully_state'])
+        ? json_decode((string)$match['gully_state'], true)
+        : null;
+    $gullyActive = is_array($gullyState) && !empty($gullyState['started']) && (int)($gullyState['innings'] ?? 1) === $innings;
+    $gullyHasScore = $gullyActive && (
+        ((int)($gullyState['balls'] ?? 0) > 0) ||
+        ((int)($gullyState['wickets'] ?? 0) > 0) ||
+        ((int)($gullyState['runs'] ?? 0) > 0)
+    );
+    $useGullyState = (count($historyBalls) === 0) || $gullyHasScore;
+
+    if ($useGullyState) {
 
         $gBatTeamId = is_array($gullyState) ? (int)($gullyState['batting_team_id'] ?? 0) : 0;
         $gBowlTeamId = is_array($gullyState) ? (int)($gullyState['bowling_team_id'] ?? 0) : 0;
@@ -143,6 +153,7 @@ try {
             'match_name' => $match['match_name'],
             'status' => $match['status'] ?? 'live',
             'innings' => $gInnings,
+            'is_free_hit' => !empty($gullyState['is_free_hit']),
             'field_setup' => $match['field_setup'] ?? 'normal',
             'last_ball_details' => is_array($gullyState['last_ball_details'] ?? null) ? $gullyState['last_ball_details'] : null,
             'graph_worm' => [],

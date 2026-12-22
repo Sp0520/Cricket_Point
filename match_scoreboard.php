@@ -288,7 +288,9 @@ require_once __DIR__ . '/header.php';
     <div class="card glass-card p-3 mb-3">
         <div class="d-flex flex-column flex-xl-row justify-content-between align-items-stretch align-items-xl-center gap-3">
             <div class="toolbar-group-box d-flex flex-sm-row flex-wrap align-items-sm-center gap-2">
-                <span class="custom-stat-label me-1"><i class="fas fa-bolt text-warning me-1"></i>3D Replay / Shot Preview:</span>
+                <span class="custom-stat-label me-1">
+                    <i class="fas fa-bolt text-warning me-1"></i><?= $isDemoMode ? '3D Replay / Shot Preview:' : '3D Broadcast Replay:' ?>
+                </span>
                 <div class="toolbar-btn-wrap d-flex flex-wrap align-items-center gap-2">
                     <button class="btn btn-sm btn-outline-light rounded-pill px-3" onclick="replayLastBall()">
                         <i class="fas fa-rotate-right me-1"></i>Replay Ball
@@ -299,26 +301,39 @@ require_once __DIR__ . '/header.php';
                     <button class="btn btn-sm btn-outline-info rounded-pill px-3" onclick="replayLastSix()">
                         <i class="fas fa-film me-1"></i>Last 6 Reel
                     </button>
-                    <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false)">Dot</button>
-                    <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(1, false)">1 Run</button>
-                    <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(2, false)">2 Runs</button>
-                    <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(3, false)">3 Runs</button>
-                    <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(4, false)">FOUR</button>
-                    <button class="btn btn-sm btn-outline-danger rounded-pill fw-bold" onclick="previewShot(6, false)">SIX!</button>
-                    <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(6, false, 'no_ball')">NB+6 (7)</button>
-                    <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false, 'wide')">Wide</button>
-                    <button class="btn btn-sm btn-danger rounded-pill fw-bold" onclick="previewShot(0, true)">WICKET</button>
+                    <?php if ($isDemoMode): ?>
+                        <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false)">Dot</button>
+                        <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(1, false)">1 Run</button>
+                        <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(2, false)">2 Runs</button>
+                        <button class="btn btn-sm btn-outline-info rounded-pill" onclick="previewShot(3, false)">3 Runs</button>
+                        <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(4, false)">FOUR</button>
+                        <button class="btn btn-sm btn-outline-danger rounded-pill fw-bold" onclick="previewShot(6, false)">SIX!</button>
+                        <button class="btn btn-sm btn-outline-warning rounded-pill fw-bold" onclick="previewShot(6, false, 'no_ball')">NB+6 (7)</button>
+                        <button class="btn btn-sm btn-outline-secondary rounded-pill" onclick="previewShot(0, false, 'wide')">Wide</button>
+                        <button class="btn btn-sm btn-danger rounded-pill fw-bold" onclick="previewShot(0, true)">WICKET</button>
+                    <?php endif; ?>
                 </div>
             </div>
 
             <div class="toolbar-group-box d-flex flex-sm-row flex-wrap align-items-sm-center gap-2">
-                <span class="custom-stat-label me-1"><i class="fas fa-chess-board text-info me-1"></i>Field Placement:</span>
-                <div class="btn-group btn-group-sm toolbar-field-group" role="group">
-                    <button class="btn btn-outline-success active" onclick="setPreviewField('normal', this)">Normal</button>
-                    <button class="btn btn-outline-success" onclick="setPreviewField('powerplay', this)">Powerplay</button>
-                    <button class="btn btn-outline-success" onclick="setPreviewField('defensive', this)">Defensive</button>
-                    <button class="btn btn-outline-success" onclick="setPreviewField('attacking', this)">Attacking</button>
-                </div>
+                <?php if ($isDemoMode): ?>
+                    <span class="custom-stat-label me-1"><i class="fas fa-chess-board text-info me-1"></i>Field Placement:</span>
+                    <div class="btn-group btn-group-sm toolbar-field-group" role="group">
+                        <button class="btn btn-outline-success active" onclick="setPreviewField('normal', this)">Normal</button>
+                        <button class="btn btn-outline-success" onclick="setPreviewField('powerplay', this)">Powerplay</button>
+                        <button class="btn btn-outline-success" onclick="setPreviewField('defensive', this)">Defensive</button>
+                        <button class="btn btn-outline-success" onclick="setPreviewField('attacking', this)">Attacking</button>
+                    </div>
+                <?php else: ?>
+                    <span class="badge rounded-pill px-3 py-2" style="background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.4); color: #7dd3fc;">
+                        <i class="fas fa-lock me-1"></i>Live Read-Only Broadcast
+                    </span>
+                    <?php if (!empty($_SESSION['user']) && in_array($_SESSION['user']['role'] ?? '', ['admin', 'organizer'], true)): ?>
+                        <a href="live_score_board.php?match_id=<?= (int)$match_id ?>" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-pen-to-square me-1"></i>Open Live Scorer
+                        </a>
+                    <?php endif; ?>
+                <?php endif; ?>
             </div>
         </div>
     </div>
@@ -989,7 +1004,7 @@ function applyMatchData(data) {
     const presetVal = data.field_setup || 'normal';
     document.getElementById('stadiumPresetBadge').textContent = `SETUP: ${presetVal.toUpperCase()}`;
 
-    const isFreeHit = data.last_ball_details && data.last_ball_details.extra_type === 'no_ball';
+    const isFreeHit = Boolean(data.is_free_hit) || (data.last_ball_details && data.last_ball_details.extra_type === 'no_ball');
     document.getElementById('freeHitBadge').style.display = isFreeHit ? 'inline-block' : 'none';
 
     if (field3d) {
@@ -1464,7 +1479,7 @@ function replayLastSix() {
 }
 
 function previewShot(runs, isWicket, extraType = 'none') {
-    if (!field3d) return;
+    if (!field3d || !isDemoMode) return;
     const extraRun = (extraType === 'wide' || extraType === 'no_ball') ? 1 : 0;
     const totalRuns = runs + extraRun;
     const simBall = {
@@ -1511,6 +1526,7 @@ function previewShot(runs, isWicket, extraType = 'none') {
 }
 
 function setPreviewField(preset, btn) {
+    if (!isDemoMode) return;
     document.querySelectorAll('[onclick^="setPreviewField"]').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
     if (field3d) {
