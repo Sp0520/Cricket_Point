@@ -13,7 +13,8 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
-    <h2 class="fw-bold mb-1"><i class="fas fa-crosshairs text-success me-2"></i>Wagon Wheel & Pitch Map</h2>
+    <div class="cp-section-label"><i class="fas fa-bullseye me-1"></i> Spatial Shot Tracking</div>
+    <h2 class="fw-bold mb-1"><i class="fas fa-crosshairs text-success me-2"></i>Wagon Wheel &amp; Pitch Map</h2>
     <div class="cp-muted"><?= $match ? h((string)$match['match_name']) : 'Interactive shot-direction & bowler pitch heatmap viewer' ?></div>
   </div>
   <?php if ($matchId > 0): ?>

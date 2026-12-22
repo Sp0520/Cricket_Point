@@ -21,7 +21,9 @@ A full-featured, broadcast-style cricket scoring, tournament management, auction
 * **Ball Editor, DLS & Super Over (`ball_editor.php`):** Edit/delete any past delivery with automatic recalculation, rain-shortened target calculator, and 1-over Super Over launcher.
 * **Tournament Management:** Auto Fixture Generator (`fixture_generator.php`), Multi-Team Squads (`tournament_squads.php`), Points Table / NRR / Projected Knockout Bracket (`points_table.php`), and Public Tournament Hub (`tournament.php`).
 * **Player Auction (`auction_room.php` & `auction_tv.php`):** Purse-based bidding room with auto-squad assignment, real-time **SSE live stream** (`api/auction_stream.php`), 30s shot clock countdown, Web Audio gavel chime, and dramatic **SOLD!** broadcast overlay.
-* **Fantasy XI & Contests (`fantasy.php`):** Pick up to 11 players per match, assign Captain (**2×**) and Vice-Captain (**1.5×**), and compete on a live contest leaderboard powered by `lib/cricket_math.php`.
+* **Fantasy XI, Season Leaderboard & Private Leagues (`fantasy.php`):** Pick up to 11 players per match, assign Captain (**2×**) and Vice-Captain (**1.5×**), auto-lock on `live`/`completed` matches (with Admin override), create/join private friend leagues via 6-char invite codes, and climb global or league standings.
+* **1-Click Showcase Seeder (`admin_seed_demo.php`):** Seeds a realistic tournament with 4 teams, 24 players, spatial shots/pitch heatmaps, auction pools, and unlocked Fantasy fixtures.
+* **Shareable Player Stat Card (`player_card.php`):** 1080×1080 PNG career card alongside OpenGraph preview tags in `header.php`.
 * **Manhattan & Partnerships (`match_scoreboard.php`):** Color-coded runs-per-over Manhattan bars (wicket over outlines + big over highlights) and wicket-by-wicket partnership history bars.
 * **Configurable Scoring Rules (`points_system.php`, `points_rules.php`):** Presets (**Classic Club**, **Dream11 Fantasy**, **T10 Blitz**, **Gully**) + per-tournament overrides + one-click **Recalculate Points**.
 

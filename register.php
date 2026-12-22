@@ -110,6 +110,7 @@ require_once __DIR__ . '/header.php';
 <div class="row justify-content-center">
   <div class="col-lg-7 col-xl-6">
     <div class="cp-card p-4 p-md-5">
+      <div class="cp-section-label"><i class="fas fa-user-plus me-1"></i> Join the League</div>
       <h2 class="fw-bold mb-1">Player Registration</h2>
       <div class="cp-muted mb-4">Create your account to track points & ranking.</div>
 

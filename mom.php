@@ -9,6 +9,7 @@ $rows = fetch_mom_rows();
 
 <div class="d-flex justify-content-between align-items-end mb-3">
   <div>
+    <div class="cp-section-label"><i class="fas fa-medal me-1"></i> Match MVPs</div>
     <h2 class="fw-bold mb-1">Man of the Match</h2>
     <div class="cp-muted">Automatically selected by highest points in each match.</div>
   </div>

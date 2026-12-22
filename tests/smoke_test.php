@@ -91,20 +91,31 @@ assert_eq($fx['total_points'], 350.0, 'Fantasy Captain 2x & Vice-Captain 1.5x ma
 assert_eq($fx['breakdown'][1]['role'], 'C', 'Fantasy captain role tagged');
 assert_eq($fx['breakdown'][2]['role'], 'VC', 'Fantasy vice-captain role tagged');
 
-// 8. Required core & new feature files exist
+// 8. Fantasy lock & private league invite code helpers
+assert_eq(cp_is_fantasy_locked('scheduled'), false, 'Scheduled match allows Fantasy edits');
+assert_eq(cp_is_fantasy_locked('setup'), false, 'Setup match allows Fantasy edits');
+assert_eq(cp_is_fantasy_locked('live'), true, 'Live match locks Fantasy edits');
+assert_eq(cp_is_fantasy_locked('completed'), true, 'Completed match locks Fantasy edits');
+$lc = cp_generate_league_code(6);
+assert_eq(strlen($lc), 6, 'League invite code has expected length');
+assert_eq((bool)preg_match('/^[A-Z0-9]{6}$/', $lc), true, 'League invite code is uppercase alphanumeric');
+
+// 9. Required core & new feature files exist
 $requiredFiles = [
     'config.php', 'auth.php', 'access.php', 'points_rules.php', 'points_system.php',
     'points_table.php', 'tournament.php', 'fixture_generator.php', 'auction_room.php',
     'auction_tv.php', 'ball_editor.php', 'records.php', 'head_to_head.php',
     'compare_players.php', 'wagon_wheel.php', 'obs_overlay.php', 'share_card.php',
-    'fantasy.php', 'match_report.php', 'lib/cricket_math.php',
+    'fantasy.php', 'match_report.php', 'player_card.php', 'admin_seed_demo.php',
+    'lib/cricket_math.php', 'css/scoreboard.css',
     'api/health.php', 'api/match_stream.php', 'api/auction_stream.php', 'api/reactions.php',
-    'js/cricket_field.js', 'js/match_alerts.js',
+    'js/cricket_field.js', 'js/match_alerts.js', 'uploads/logo_nav.png',
 ];
 $root = dirname(__DIR__);
 foreach ($requiredFiles as $rf) {
     assert_eq(is_file($root . '/' . $rf), true, "File exists: {$rf}");
 }
+assert_eq(filesize($root . '/uploads/logo_nav.png') < 65536, true, 'Navbar logo is lightweight (<64KB)');
 
 echo "\nSummary: {$passed} passed, {$failed} failed.\n";
 exit($failed > 0 ? 1 : 0);

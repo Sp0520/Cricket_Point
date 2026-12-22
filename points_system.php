@@ -137,7 +137,8 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
-    <h2 class="fw-bold mb-1"><i class="fas fa-sliders-h text-success me-2"></i>Points System & Rules</h2>
+    <div class="cp-section-label"><i class="fas fa-cogs me-1"></i> Scoring Engine</div>
+    <h2 class="fw-bold mb-1"><i class="fas fa-sliders-h text-success me-2"></i>Points System &amp; Rules</h2>
     <div class="cp-muted">Unified scoring configuration for Classic Club, Dream11 Fantasy, T10 Blitz, and Gully Cricket.</div>
   </div>
   <form method="get" class="d-flex gap-2 align-items-center">

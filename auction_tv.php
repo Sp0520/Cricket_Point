@@ -98,6 +98,21 @@ require_once __DIR__ . '/header.php';
   </div>
 </div>
 
+<!-- Live Active Lot Spotlight (synced from auction_room.php) -->
+<div id="tvBlockCard" class="cp-card p-4 mb-4 d-none border border-warning border-opacity-50" style="background:linear-gradient(135deg, rgba(250,204,21,0.12), rgba(11,19,24,0.96));">
+  <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div>
+      <span class="badge bg-danger mb-2"><span class="cp-live-dot"></span>ON THE BLOCK NOW</span>
+      <h2 class="fw-bold mb-1" id="tvBlockName">Player</h2>
+      <div class="cp-muted">Base: <span id="tvBlockBase">0</span> · Leading: <strong class="text-success" id="tvBlockLeader">Waiting for bids</strong></div>
+    </div>
+    <div class="text-end">
+      <div class="small cp-muted">Current Bid</div>
+      <div class="display-5 fw-bold text-warning" id="tvBlockBid">0</div>
+    </div>
+  </div>
+</div>
+
 <div class="row g-4">
   <div class="col-lg-4">
     <div class="cp-card p-4 h-100">
@@ -203,6 +218,23 @@ function renderData(d) {
     lastSoldLotId = newestId;
   }
   firstLoad = false;
+
+  const ls = d.live_state || null;
+  const blockCard = document.getElementById('tvBlockCard');
+  if (blockCard) {
+    if (ls && ls.active_lot_id) {
+      blockCard.classList.remove('d-none');
+      document.getElementById('tvBlockName').textContent = ls.active_player_name || 'Active Lot';
+      document.getElementById('tvBlockBase').textContent = Number(ls.active_base_price || 0).toLocaleString();
+      document.getElementById('tvBlockLeader').textContent = ls.leading_team_name || 'No bids yet';
+      document.getElementById('tvBlockBid').textContent = Number(ls.current_bid || 0).toLocaleString();
+      if (typeof ls.timer_remaining_sec === 'number' && ls.timer_remaining_sec <= 60) {
+        resetCountdown(Math.max(0, ls.timer_remaining_sec));
+      }
+    } else {
+      blockCard.classList.add('d-none');
+    }
+  }
 
   const sEl = document.getElementById('tvSold');
   sEl.innerHTML = soldList.length

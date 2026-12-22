@@ -147,7 +147,8 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
-    <h2 class="fw-bold mb-1"><i class="fas fa-calendar-alt text-success me-2"></i>Auto Fixture Generator</h2>
+    <div class="cp-section-label"><i class="fas fa-wand-magic-sparkles me-1"></i> Tournament Scheduling</div>
+  <h2 class="fw-bold mb-1"><i class="fas fa-calendar-alt text-success me-2"></i>Auto Fixture Generator</h2>
     <div class="cp-muted">Create Round-Robin league schedules or Knockout ties in one click.</div>
   </div>
   <a href="admin_matches.php" class="btn btn-outline-secondary">Manage Matches</a>

@@ -101,9 +101,12 @@ require_once __DIR__ . '/header.php';
         </div>
         <div class="col-md-4">
           <div class="cp-card p-3 border border-secondary h-100">
-            <div class="fw-bold mb-1"><i class="fas fa-database text-warning me-2"></i>Maintenance</div>
-            <p class="small cp-muted mb-3">Apply pending database migrations safely after deploying new updates.</p>
-            <a class="btn btn-sm btn-outline-warning" href="run_migration.php">Run Migrations</a>
+            <div class="fw-bold mb-1"><i class="fas fa-database text-warning me-2"></i>Maintenance &amp; Demo</div>
+            <p class="small cp-muted mb-3">Apply pending migrations or seed a realistic showcase tournament in 1 click.</p>
+            <div class="d-flex gap-2 flex-wrap">
+              <a class="btn btn-sm btn-outline-warning" href="run_migration.php">Migrations</a>
+              <a class="btn btn-sm btn-outline-success" href="admin_seed_demo.php"><i class="fas fa-magic me-1"></i>Seed Demo</a>
+            </div>
           </div>
         </div>
       </div>

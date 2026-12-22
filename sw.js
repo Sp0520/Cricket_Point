@@ -1,4 +1,4 @@
-const CACHE_NAME = 'cricket-points-cache-v6';
+const CACHE_NAME = 'cricket-points-cache-v7';
 const STATIC_ASSETS = [
   'index.php',
   'style.css',
@@ -6,7 +6,7 @@ const STATIC_ASSETS = [
   'js/offline_queue.js',
   'js/match_alerts.js',
   'manifest.json',
-  'uploads/logo_512.png'
+  'uploads/logo_nav.png'
 ];
 
 self.addEventListener('install', (e) => {

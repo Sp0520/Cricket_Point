@@ -121,3 +121,27 @@ function cp_score_fantasy_team(
         'breakdown' => $breakdown,
     ];
 }
+
+/**
+ * Determine whether Fantasy XI edits should be locked for a match.
+ * Locked once match status is live, completed, finished, or abandoned.
+ */
+function cp_is_fantasy_locked(string $matchStatus): bool
+{
+    $s = strtolower(trim($matchStatus));
+    return in_array($s, ['live', 'in_progress', 'completed', 'finished', 'abandoned'], true);
+}
+
+/**
+ * Generate a readable 6-character uppercase invite code for private Fantasy leagues.
+ */
+function cp_generate_league_code(int $length = 6): string
+{
+    $alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    $max = strlen($alphabet) - 1;
+    $out = '';
+    for ($i = 0; $i < max(4, $length); $i++) {
+        $out .= $alphabet[random_int(0, $max)];
+    }
+    return $out;
+}

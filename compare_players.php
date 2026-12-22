@@ -44,6 +44,7 @@ require_once __DIR__ . '/header.php';
 ?>
 
 <div class="mb-4">
+  <div class="cp-section-label"><i class="fas fa-chart-radar me-1"></i> Side-by-Side Analytics</div>
   <h2 class="fw-bold mb-1"><i class="fas fa-balance-scale text-info me-2"></i>Compare Players</h2>
   <div class="cp-muted">Side-by-side radar chart and career stats comparison.</div>
 </div>

@@ -70,8 +70,14 @@ $chartWkts = array_map(static fn($m) => (int)$m['wickets'], $chartMatches);
         <div class="player-photo d-flex align-items-center justify-content-center cp-muted" style="width:84px;height:84px;border-radius:18px;">N/A</div>
       <?php endif; ?>
       <div>
+        <div class="cp-section-label"><i class="fas fa-user-circle me-1"></i> Player Profile</div>
         <h2 class="fw-bold mb-1"><?= h((string)$player['full_name']) ?></h2>
         <div class="cp-muted mb-2">Player ID: <?= (int)$player['id'] ?> · <?= count($matches) ?> matches recorded</div>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          <a href="player_card.php?id=<?= (int)$player['id'] ?>" class="btn btn-sm btn-outline-success"><i class="fas fa-id-card me-1"></i>Share Card PNG</a>
+          <a href="compare_players.php" class="btn btn-sm btn-outline-info"><i class="fas fa-balance-scale me-1"></i>Compare</a>
+          <a href="head_to_head.php?batter_id=<?= (int)$player['id'] ?>" class="btn btn-sm btn-outline-warning"><i class="fas fa-crosshairs me-1"></i>Matchups</a>
+        </div>
         <?php if ($badges): ?>
           <div class="d-flex flex-wrap gap-1">
             <?php foreach ($badges as $b): ?>
@@ -84,21 +90,21 @@ $chartWkts = array_map(static fn($m) => (int)$m['wickets'], $chartMatches);
       </div>
     </div>
     <div class="d-flex gap-2 flex-wrap">
-      <div class="cp-card p-3 border-0 text-center" style="min-width:105px;">
+      <div class="cp-kpi text-center" style="min-width:105px;">
         <div class="cp-muted small">Points</div>
-        <div class="fw-bold fs-4 text-warning"><?= (int)$player['total_points'] ?></div>
+        <div class="cp-kpi-val text-warning"><?= (int)$player['total_points'] ?></div>
       </div>
-      <div class="cp-card p-3 border-0 text-center" style="min-width:95px;">
+      <div class="cp-kpi text-center" style="min-width:95px;">
         <div class="cp-muted small">Rank</div>
-        <div class="fw-bold fs-4"><?= $rank ? ('#' . (int)$rank) : '—' ?></div>
+        <div class="cp-kpi-val"><?= $rank ? ('#' . (int)$rank) : '—' ?></div>
       </div>
-      <div class="cp-card p-3 border-0 text-center" style="min-width:95px;">
+      <div class="cp-kpi text-center" style="min-width:95px;">
         <div class="cp-muted small">Runs (HS)</div>
-        <div class="fw-bold fs-4 text-white"><?= $totRuns ?> <span class="small cp-muted">(<?= $highScore ?>)</span></div>
+        <div class="cp-kpi-val text-white"><?= $totRuns ?> <span class="small cp-muted fs-6">(<?= $highScore ?>)</span></div>
       </div>
-      <div class="cp-card p-3 border-0 text-center" style="min-width:95px;">
+      <div class="cp-kpi text-center" style="min-width:95px;">
         <div class="cp-muted small">Wkts (Best)</div>
-        <div class="fw-bold fs-4 text-info"><?= $totWkts ?> <span class="small cp-muted">(<?= $bestWkts ?>)</span></div>
+        <div class="cp-kpi-val text-info"><?= $totWkts ?> <span class="small cp-muted fs-6">(<?= $bestWkts ?>)</span></div>
       </div>
     </div>
   </div>

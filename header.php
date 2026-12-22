@@ -6,13 +6,34 @@ require_once __DIR__ . '/auth.php';
 $u = current_user();
 $isAdmin = $u && ($u['role'] ?? '') === 'admin';
 $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
+$metaTitle = isset($cpPageTitle) && trim((string)$cpPageTitle) !== '' ? (string)$cpPageTitle : APP_NAME . ' — Live 3D Cricket Scoring & Fantasy';
+$metaDesc = isset($cpPageDescription) && trim((string)$cpPageDescription) !== ''
+    ? (string)$cpPageDescription
+    : 'Broadcast-style live 3D cricket scoring, fantasy XI contests, real-time auctions, wagon wheels, pitch heatmaps, points tables, and PDF match reports.';
+$scheme = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+$host = (string)($_SERVER['HTTP_HOST'] ?? '');
+$ogImage = ($host !== '' ? ($scheme . '://' . $host . '/') : '') . ltrim(url_for('uploads/logo_512.png'), '/');
+$ogUrl = ($host !== '' ? ($scheme . '://' . $host) : '') . (string)($_SERVER['REQUEST_URI'] ?? '/');
 ?>
 <!doctype html>
 <html lang="en">
   <head>
-    <title>Cricket Points System</title>
+    <title><?= h($metaTitle) ?></title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="<?= h($metaDesc) ?>">
     <meta name="csrf-token" content="<?= h(csrf_token()) ?>">
+
+    <!-- OpenGraph / WhatsApp / LinkedIn / Twitter Preview Tags -->
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="<?= h(APP_NAME) ?>">
+    <meta property="og:title" content="<?= h($metaTitle) ?>">
+    <meta property="og:description" content="<?= h($metaDesc) ?>">
+    <meta property="og:image" content="<?= h($ogImage) ?>">
+    <meta property="og:url" content="<?= h($ogUrl) ?>">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="<?= h($metaTitle) ?>">
+    <meta name="twitter:description" content="<?= h($metaDesc) ?>">
+    <meta name="twitter:image" content="<?= h($ogImage) ?>">
     
     <!-- PWA Manifest & Meta Tags -->
     <link rel="manifest" href="<?= h(url_for('manifest.json')) ?>">
@@ -50,7 +71,7 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
     <nav class="navbar navbar-expand-lg navbar-dark sticky-top cp-navbar">
       <div class="container cp-container">
         <a class="navbar-brand fw-bold d-flex align-items-center gap-2" href="<?= h(url_for('index.php')) ?>">
-          <img src="<?= h(url_for('uploads/logo_512.png')) ?>" alt="" class="cp-brand-logo">
+          <img src="<?= h(url_for('uploads/logo_nav.png')) ?>" alt="" class="cp-brand-logo" width="30" height="30">
           <span><?= h(APP_NAME) ?></span>
         </a>
         <button class="navbar-toggler border-0" type="button" data-bs-toggle="collapse" data-bs-target="#cpNav" aria-controls="cpNav" aria-expanded="false" aria-label="Toggle navigation">

@@ -52,6 +52,7 @@ $isPaid = is_organizer_paid();
     <?php endif; ?>
 
     <div class="cp-card p-4 p-md-5 mb-3">
+      <div class="cp-section-label"><i class="fas fa-briefcase me-1"></i> Organizer Hub</div>
       <h2 class="fw-bold mb-1">Organizer Command Center</h2>
       <div class="cp-muted">Manage your tournaments, fixtures, auctions, squads, and live scoring.</div>
       <hr class="border-secondary my-4">

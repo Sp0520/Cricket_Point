@@ -77,14 +77,22 @@ function fetch_auction_payload(int $tid): array
 
     try {
         $stLs = $pdo->prepare('
-            SELECT als.active_lot_id, als.current_bid, als.timer_ends_at, t.team_name AS leading_team_name
+            SELECT als.active_lot_id, als.current_bid, als.timer_ends_at,
+                   t.team_name AS leading_team_name,
+                   p.full_name AS active_player_name,
+                   al.base_price AS active_base_price
             FROM auction_live_state als
             LEFT JOIN teams t ON t.id = als.leading_team_id
+            LEFT JOIN auction_lots al ON al.id = als.active_lot_id
+            LEFT JOIN players p ON p.id = al.player_id
             WHERE als.tournament_id = :tid
             LIMIT 1
         ');
         $stLs->execute([':tid' => $tid]);
         $liveState = $stLs->fetch() ?: null;
+        if ($liveState && !empty($liveState['timer_ends_at'])) {
+            $liveState['timer_remaining_sec'] = max(0, strtotime((string)$liveState['timer_ends_at']) - time());
+        }
     } catch (Throwable $e) {
         $liveState = null;
     }

@@ -72,7 +72,8 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
-    <h2 class="fw-bold mb-1"><i class="fas fa-trophy text-warning me-2"></i>Records & Hall of Fame</h2>
+    <div class="cp-section-label"><i class="fas fa-award me-1"></i> All-Time Milestones</div>
+    <h2 class="fw-bold mb-1"><i class="fas fa-trophy text-warning me-2"></i>Records &amp; Hall of Fame</h2>
     <div class="cp-muted">Highest scores, best bowling figures, most sixes, MVP performances, and team totals.</div>
   </div>
   <form method="get" class="d-flex gap-2">

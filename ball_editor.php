@@ -230,7 +230,8 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
-    <h2 class="fw-bold mb-1"><i class="fas fa-edit text-warning me-2"></i>Ball Editor, DLS & Super Over</h2>
+    <div class="cp-section-label"><i class="fas fa-sliders me-1"></i> Match Control</div>
+    <h2 class="fw-bold mb-1"><i class="fas fa-edit text-warning me-2"></i>Ball Editor, DLS &amp; Super Over</h2>
     <div class="cp-muted"><?= h((string)$match['match_name']) ?> · Innings <?= (int)$innings ?></div>
   </div>
   <div class="d-flex gap-2">
