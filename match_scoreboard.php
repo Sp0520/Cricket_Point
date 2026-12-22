@@ -235,6 +235,22 @@ require_once __DIR__ . '/header.php';
             </div>
         </div>
     <?php else: ?>
+    <?php if (!$isDemoMode && !empty($match['result_summary'])): ?>
+        <div class="alert alert-success d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 px-3 mb-3">
+            <span><i class="fas fa-trophy text-warning me-2"></i><strong>Match Result:</strong> <?= h((string)$match['result_summary']) ?></span>
+            <?php if (!empty($match['mom_name'])): ?>
+                <span class="badge bg-warning text-dark"><i class="fas fa-medal me-1"></i>MoM: <?= h((string)$match['mom_name']) ?></span>
+            <?php endif; ?>
+        </div>
+    <?php elseif (!$isDemoMode && ($match['status'] ?? '') === 'innings_break'): ?>
+        <div class="alert alert-warning d-flex justify-content-between align-items-center flex-wrap gap-2 py-2 px-3 mb-3">
+            <span><i class="fas fa-flag-checkered me-2"></i><strong>Innings Break:</strong> 1st Innings complete. Ready for 2nd Innings openers!</span>
+            <?php if ($canScoreLive): ?>
+                <a href="live_score_board.php?match_id=<?= (int)$match_id ?>" class="btn btn-sm btn-warning text-dark fw-bold rounded-pill px-3">Start 2nd Innings</a>
+            <?php endif; ?>
+        </div>
+    <?php endif; ?>
+
     <!-- HERO 3D STADIUM & IN-GROUND SCORE/PLAYER STAGE -->
     <div class="broadcast-stage mb-3" id="broadcastStage">
         <div class="stage-viewport">
@@ -465,6 +481,9 @@ require_once __DIR__ . '/header.php';
             <?php if ((int)($liveGullyInitial['innings'] ?? 1) === 1): ?>
                 <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3" id="cp3dEndInn1Btn"><i class="fas fa-flag-checkered me-1"></i>End 1st Inn</button>
             <?php endif; ?>
+            <a href="ball_editor.php?match_id=<?= (int)$match_id ?>&innings=<?= (int)$innings ?>" class="btn btn-sm btn-outline-info rounded-pill px-3" title="Edit ball, DLS target, or launch Super Over">
+                <i class="fas fa-cloud-rain me-1"></i>DLS / Editor
+            </a>
         </div>
 
         <!-- Optional Quick Shot Direction & Pitch Length Pad (populates Wagon 3D & Pitch Map!) -->
@@ -964,6 +983,10 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     } catch (e) {
         console.error('Three.js initialization failed:', e);
+        const fc = document.getElementById('fieldContainer3d');
+        if (fc) {
+            fc.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:24px;text-align:center;color:#98b6a7;background:#070d11;"><div><i class="fas fa-satellite-dish fa-2x text-success mb-2"></i><div class="fw-bold text-white">Live Scoreboard Active (2D Mode)</div><div class="small mt-1">3D WebGL is unavailable on this browser/device — live scores &amp; charts continue updating normally.</div></div></div>';
+        }
     }
 
     setupRadarClick();
@@ -1978,7 +2001,20 @@ function setupRadarClick() {
         gState.player_stats = {};
     }
 
-    const hist = [];
+    const histKey = 'cp3d_hist_' + String(matchId);
+    let hist = [];
+    try {
+        const savedHist = sessionStorage.getItem(histKey);
+        if (savedHist) {
+            const parsed = JSON.parse(savedHist);
+            if (Array.isArray(parsed)) hist = parsed.slice(-15);
+        }
+    } catch (e) {}
+    function pushHist() {
+        hist.push(JSON.stringify(gState));
+        if (hist.length > 15) hist.shift();
+        try { sessionStorage.setItem(histKey, JSON.stringify(hist)); } catch (e) {}
+    }
     const sSel = document.getElementById('cp3dStriker');
     const nsSel = document.getElementById('cp3dNonStriker');
     const bSel = document.getElementById('cp3dBowler');
@@ -2147,7 +2183,7 @@ function setupRadarClick() {
         nbBox.classList.add('d-none');
         wktBox.classList.add('d-none');
         if (!validReady()) return;
-        hist.push(JSON.stringify(gState));
+        pushHist();
 
         const s = getStat(gState.striker_id);
         const bw = getStat(gState.bowler_id);
@@ -2180,7 +2216,7 @@ function setupRadarClick() {
         nbBox.classList.add('d-none');
         wktBox.classList.add('d-none');
         if (!validReady()) return;
-        hist.push(JSON.stringify(gState));
+        pushHist();
         getStat(gState.bowler_id).runs_conceded += 1;
         gState.runs += 1;
         pushBall('Wd', 'extra');
@@ -2191,7 +2227,7 @@ function setupRadarClick() {
         nbBox.classList.add('d-none');
         wktBox.classList.add('d-none');
         if (!validReady()) return;
-        hist.push(JSON.stringify(gState));
+        pushHist();
         const s = getStat(gState.striker_id);
         const bw = getStat(gState.bowler_id);
         const tot = 1 + extraBat;
@@ -2231,7 +2267,7 @@ function setupRadarClick() {
     function recordWicket() {
         if (!pWktType || !validReady()) return;
         wktBox.classList.add('d-none');
-        hist.push(JSON.stringify(gState));
+        pushHist();
 
         const targetOut = (pOutId > 0 && (pOutId === gState.striker_id || pOutId === gState.non_striker_id)) ? pOutId : gState.striker_id;
         const fid = Number(fldSel.value) || 0;
@@ -2356,6 +2392,7 @@ function setupRadarClick() {
     document.getElementById('cp3dUndoBtn').addEventListener('click', () => {
         if (!hist.length) { setNotice('No ball from this session to undo — use Full Scorer for older balls.'); return; }
         gState = JSON.parse(hist.pop());
+        try { sessionStorage.setItem(histKey, JSON.stringify(hist)); } catch (e) {}
         setNotice('Last ball undone.');
         saveAndRefresh(null, true);
     });

@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli') {
     exit('Not found');
 }
 
-require __DIR__ . '/config.php';
+require dirname(__DIR__) . '/config.php';
 
 function mask(string $s): string {
     if ($s === '') return '(empty)';

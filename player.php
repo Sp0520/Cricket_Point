@@ -75,7 +75,7 @@ $chartWkts = array_map(static fn($m) => (int)$m['wickets'], $chartMatches);
         <div class="cp-muted mb-2">Player ID: <?= (int)$player['id'] ?> · <?= count($matches) ?> matches recorded</div>
         <div class="d-flex flex-wrap gap-2 mb-2">
           <a href="player_card.php?id=<?= (int)$player['id'] ?>" class="btn btn-sm btn-outline-success"><i class="fas fa-id-card me-1"></i>Share Card PNG</a>
-          <a href="compare_players.php" class="btn btn-sm btn-outline-info"><i class="fas fa-balance-scale me-1"></i>Compare</a>
+          <a href="compare_players.php?p1=<?= (int)$player['id'] ?>" class="btn btn-sm btn-outline-info"><i class="fas fa-balance-scale me-1"></i>Compare</a>
           <a href="head_to_head.php?batter_id=<?= (int)$player['id'] ?>" class="btn btn-sm btn-outline-warning"><i class="fas fa-crosshairs me-1"></i>Matchups</a>
         </div>
         <?php if ($badges): ?>
@@ -124,6 +124,7 @@ $chartWkts = array_map(static fn($m) => (int)$m['wickets'], $chartMatches);
         <div class="col-6 d-flex justify-content-between border-bottom border-secondary py-2"><span class="cp-muted">Runouts</span><strong><?= $totRunouts ?></strong></div>
         <div class="col-6 d-flex justify-content-between py-2"><span class="cp-muted">Stumpings</span><strong><?= $totStump ?></strong></div>
         <div class="col-6 d-flex justify-content-between py-2"><span class="cp-muted">Maidens</span><strong><?= $totMaidens ?></strong></div>
+        <div class="col-12 d-flex justify-content-between border-top border-secondary pt-2 mt-1"><span class="text-success fw-semibold"><i class="fas fa-hand-paper me-1"></i>Total Fielding Dismissals</span><strong class="text-success"><?= $totCatches + $totRunouts + $totStump ?></strong></div>
       </div>
     </div>
   </div>

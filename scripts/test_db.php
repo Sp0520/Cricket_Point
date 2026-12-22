@@ -7,7 +7,7 @@ if (PHP_SAPI !== 'cli') {
     exit('Not found');
 }
 
-require __DIR__ . '/config.php';
+require dirname(__DIR__) . '/config.php';
 
 try {
     $pdo = db();

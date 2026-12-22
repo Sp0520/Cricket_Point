@@ -67,6 +67,17 @@ $topTeamTotals = $fetchTop("
     LIMIT 10
 ");
 
+$topFielding = $fetchTop("
+    SELECT (s.catches + s.runouts + s.stumpings) AS dism, s.catches, s.runouts, s.stumpings,
+           p.id AS player_id, p.full_name, m.id AS match_id, m.match_name
+    FROM player_match_stats s
+    JOIN players p ON p.id = s.player_id
+    JOIN matches m ON m.id = s.match_id
+    " . ($tid > 0 ? 'WHERE m.tournament_id = :tid AND (s.catches + s.runouts + s.stumpings) > 0' : 'WHERE (s.catches + s.runouts + s.stumpings) > 0') . "
+    ORDER BY dism DESC, s.catches DESC
+    LIMIT 10
+");
+
 require_once __DIR__ . '/header.php';
 ?>
 
@@ -182,6 +193,29 @@ require_once __DIR__ . '/header.php';
           <?php endforeach; ?>
         </tbody>
       </table>
+    </div>
+  </div>
+
+  <div class="col-12">
+    <div class="cp-card p-4">
+      <h5 class="fw-bold mb-3 text-success"><i class="fas fa-hand-paper me-2"></i>Best Fielding Matches (Golden Gloves)</h5>
+      <div class="table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0">
+          <thead><tr><th>#</th><th>Player</th><th>Match</th><th class="text-end">C / RO / St</th><th class="text-end">Total</th></tr></thead>
+          <tbody>
+            <?php if (!$topFielding): ?><tr><td colspan="5" class="cp-muted py-3 text-center">No fielding dismissals recorded yet.</td></tr><?php endif; ?>
+            <?php foreach ($topFielding as $i => $r): ?>
+              <tr>
+                <td><?= $i + 1 ?></td>
+                <td><a class="text-light text-decoration-none fw-semibold" href="player.php?id=<?= (int)$r['player_id'] ?>"><?= h((string)$r['full_name']) ?></a></td>
+                <td class="small cp-muted"><?= h((string)$r['match_name']) ?></td>
+                <td class="text-end small cp-muted"><?= (int)$r['catches'] ?> / <?= (int)$r['runouts'] ?> / <?= (int)$r['stumpings'] ?></td>
+                <td class="text-end fw-bold text-success"><?= (int)$r['dism'] ?></td>
+              </tr>
+            <?php endforeach; ?>
+          </tbody>
+        </table>
+      </div>
     </div>
   </div>
 </div>

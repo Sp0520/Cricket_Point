@@ -6,7 +6,7 @@ if (PHP_SAPI !== 'cli') {
     exit('Not found');
 }
 
-require_once __DIR__ . '/config.php';
+require_once dirname(__DIR__) . '/config.php';
 
 $st = db()->query('SELECT email, role FROM users');
 print_r($st->fetchAll());

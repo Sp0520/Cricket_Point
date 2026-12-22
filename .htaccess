@@ -9,7 +9,7 @@ Options -Indexes
 
 <IfModule mod_rewrite.c>
     RewriteEngine On
-    RewriteRule ^(migrations|\.git|\.github|database)(/|$) - [F,L,NC]
+    RewriteRule ^(migrations|scripts|\.git|\.github|database)(/|$) - [F,L,NC]
 </IfModule>
 
 # Baseline Security Headers

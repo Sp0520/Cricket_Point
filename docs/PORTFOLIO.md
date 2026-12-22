@@ -5,7 +5,7 @@
 > **Live Deployment:** [https://cricket-point.onrender.com](https://cricket-point.onrender.com)  
 > **Source Code:** [https://github.com/Sp0520/Cricket_Point](https://github.com/Sp0520/Cricket_Point)  
 > **Interactive Web Portfolio:** Open [`portfolio/index.html`](../portfolio/index.html)  
-> **Development Timeline:** May 2026 – December 2026 (79+ commits)
+> **Development Timeline:** May 2026 – December 2026 (81+ commits)
 
 ---
 
@@ -27,7 +27,7 @@ Instead of stitching together spreadsheets, chat updates, and static scorecards,
 | Relational Database Schema | **23 MySQL tables** across **11 incremental migrations** |
 | REST / SSE / Webhook Endpoints | **10 endpoints** under `/api/` |
 | Automated CI & Verification | GitHub Actions PHP 8.2 lint + `tests/smoke_test.php` + scheduled DB backup |
-| Git History | **79+ commits** (May 2026 → December 2026) |
+| Git History | **81+ commits** (May 2026 → December 2026) |
 
 ---
 
@@ -116,7 +116,7 @@ An end-to-end, mobile-first web platform where a single delivery entered on a sc
 
 ---
 
-## Development Timeline (79+ Commits)
+## Development Timeline (81+ Commits)
 
 1. **May 2026 — Foundation & Deployment:** Initial commit, Docker setup, MySQL schema & charset fixes, organizer dashboard, and match setup workflows.
 2. **Dec 16–17, 2026 — 3D Scoreboard & Live Sync:** Responsive 3D scoreboard across devices, pitch running & boundary animations, live scoreboard-to-leaderboard/MoM sync.
