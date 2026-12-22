@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/access.php';
 require_once __DIR__ . '/database/cricket_db.php';
 
 $pdo = db();
@@ -29,6 +30,13 @@ if ($match_id <= 0 && !$forceDemo && !empty($recentMatches)) {
 $match = ($match_id > 0 && !$forceDemo) ? get_match_details($match_id) : null;
 $isDemoMode = ($match === null);
 $isScoreboardReady = $isDemoMode;
+$hasGullyReady = false;
+$canScoreLive = false;
+$liveBatPlayers = [];
+$liveBowlPlayers = [];
+$liveScorePlayersMap = [];
+$liveGullyInitial = null;
+$liveWicketsLimit = 10;
 
 if (!$isDemoMode) {
     $ballCount = 0;
@@ -61,6 +69,34 @@ if (!$isDemoMode) {
         && (int)($match['bowling_team_id'] ?? 0) > 0;
 
     $isScoreboardReady = ($hasGullyReady || $hasBallByBallReady);
+    $liveWicketsLimit = max(1, (int)($match['wickets_limit'] ?? 10));
+
+    $canScoreLive = can_access_match_row($match);
+    if ($canScoreLive && $hasGullyReady) {
+        $liveGullyInitial = $gullyState;
+        $gBatTid = (int)($gullyState['batting_team_id'] ?? 0);
+        $gBowlTid = (int)($gullyState['bowling_team_id'] ?? 0);
+        if ($gBatTid > 0 && $gBowlTid > 0) {
+            try {
+                $stLp = $pdo->prepare("
+                    SELECT p.id, p.full_name, tp.team_id
+                    FROM players p
+                    JOIN team_players tp ON tp.player_id = p.id
+                    WHERE tp.team_id IN (:t1, :t2)
+                    ORDER BY p.full_name
+                ");
+                $stLp->execute([':t1' => $gBatTid, ':t2' => $gBowlTid]);
+                foreach ($stLp->fetchAll() ?: [] as $row) {
+                    $pid = (int)$row['id'];
+                    $tid = (int)$row['team_id'];
+                    $liveScorePlayersMap[(string)$pid] = (string)$row['full_name'];
+                    if ($tid === $gBatTid) $liveBatPlayers[] = $row;
+                    if ($tid === $gBowlTid) $liveBowlPlayers[] = $row;
+                }
+            } catch (Throwable $e) {
+            }
+        }
+    }
 }
 
 if ($isDemoMode) {
@@ -325,18 +361,147 @@ require_once __DIR__ . '/header.php';
                         <button class="btn btn-outline-success" onclick="setPreviewField('attacking', this)">Attacking</button>
                     </div>
                 <?php else: ?>
-                    <span class="badge rounded-pill px-3 py-2" style="background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.4); color: #7dd3fc;">
-                        <i class="fas fa-lock me-1"></i>Live Read-Only Broadcast
-                    </span>
-                    <?php if (!empty($_SESSION['user']) && in_array($_SESSION['user']['role'] ?? '', ['admin', 'organizer'], true)): ?>
-                        <a href="live_score_board.php?match_id=<?= (int)$match_id ?>" class="btn btn-sm btn-success rounded-pill px-3 fw-semibold">
-                            <i class="fas fa-pen-to-square me-1"></i>Open Live Scorer
+                    <?php if ($canScoreLive): ?>
+                        <span class="badge rounded-pill px-3 py-2" style="background: rgba(21,209,122,0.16); border: 1px solid rgba(21,209,122,0.45); color: #86efac;">
+                            <i class="fas fa-bolt me-1"></i>Scorer Mode Enabled
+                        </span>
+                        <a href="live_score_board.php?match_id=<?= (int)$match_id ?>" class="btn btn-sm btn-outline-success rounded-pill px-3 fw-semibold">
+                            <i class="fas fa-up-right-from-square me-1"></i>Full Scorer
                         </a>
+                    <?php else: ?>
+                        <span class="badge rounded-pill px-3 py-2" style="background: rgba(15,23,42,0.85); border: 1px solid rgba(56,189,248,0.4); color: #7dd3fc;">
+                            <i class="fas fa-lock me-1"></i>Live Read-Only Broadcast
+                        </span>
                     <?php endif; ?>
                 <?php endif; ?>
             </div>
         </div>
     </div>
+
+    <?php if (!$isDemoMode && $canScoreLive && $hasGullyReady && !empty($liveGullyInitial)): ?>
+    <!-- Admin / Organizer Live Score Add Panel (Saves Directly to DB & Syncs 3D + SSE) -->
+    <div class="card glass-card p-3 mb-3" id="cp3dScorerPanel" style="border: 1px solid rgba(21,209,122,0.4);">
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge bg-success text-dark fw-bold px-2 py-1"><i class="fas fa-pen-to-square me-1"></i>LIVE SCORER</span>
+                <span class="fw-bold text-white small">Add Runs, Extras &amp; Wickets Directly in 3D Live</span>
+            </div>
+            <div class="small" id="cp3dSaveStatus"><i class="fas fa-cloud-check text-success me-1"></i>Ready &amp; auto-saving</div>
+        </div>
+
+        <div class="row g-2 mb-3 align-items-end">
+            <div class="col-6 col-md-4 col-xl-3">
+                <label class="small cp-muted mb-1 d-block">Striker ★</label>
+                <select id="cp3dStriker" class="form-select form-select-sm">
+                    <option value="0">-- Select Striker --</option>
+                    <?php foreach ($liveBatPlayers as $bp): ?>
+                        <option value="<?= (int)$bp['id'] ?>"><?= h($bp['full_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-6 col-md-4 col-xl-3">
+                <label class="small cp-muted mb-1 d-block">Non-Striker</label>
+                <select id="cp3dNonStriker" class="form-select form-select-sm">
+                    <option value="0">-- Select Non-Striker --</option>
+                    <?php foreach ($liveBatPlayers as $bp): ?>
+                        <option value="<?= (int)$bp['id'] ?>"><?= h($bp['full_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-8 col-md-4 col-xl-4">
+                <label class="small cp-muted mb-1 d-block">Bowler ⚡</label>
+                <select id="cp3dBowler" class="form-select form-select-sm">
+                    <option value="0">-- Select Bowler --</option>
+                    <?php foreach ($liveBowlPlayers as $bw): ?>
+                        <option value="<?= (int)$bw['id'] ?>"><?= h($bw['full_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-4 col-xl-2">
+                <button type="button" class="btn btn-sm btn-outline-info w-100" id="cp3dSwapBtn">
+                    <i class="fas fa-right-left me-1"></i>Swap
+                </button>
+            </div>
+        </div>
+
+        <div id="cp3dScorerNotice" class="alert alert-warning py-2 px-3 small mb-2 d-none"></div>
+
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill px-3 fw-bold cp3d-run-btn" data-cp3d-run="0">0 Dot</button>
+            <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-bold cp3d-run-btn" data-cp3d-run="1">1</button>
+            <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-bold cp3d-run-btn" data-cp3d-run="2">2</button>
+            <button type="button" class="btn btn-sm btn-outline-info rounded-pill px-3 fw-bold cp3d-run-btn" data-cp3d-run="3">3</button>
+            <button type="button" class="btn btn-sm btn-warning rounded-pill px-3 fw-bold text-dark cp3d-run-btn" data-cp3d-run="4">4 FOUR</button>
+            <button type="button" class="btn btn-sm btn-success rounded-pill px-3 fw-bold text-dark cp3d-run-btn" data-cp3d-run="6">6 SIX</button>
+            <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-bold" id="cp3dWideBtn">Wide (+1)</button>
+            <button type="button" class="btn btn-sm btn-outline-warning rounded-pill px-3 fw-bold" id="cp3dNbBtn">No Ball</button>
+            <button type="button" class="btn btn-sm btn-danger rounded-pill px-3 fw-bold" id="cp3dWicketBtn"><i class="fas fa-burst me-1"></i>WICKET</button>
+            <button type="button" class="btn btn-sm btn-outline-light rounded-pill px-3 ms-auto" id="cp3dUndoBtn"><i class="fas fa-rotate-left me-1"></i>Undo</button>
+        </div>
+
+        <!-- No Ball Drawer -->
+        <div id="cp3dNbBox" class="mt-3 p-2 rounded border border-warning border-opacity-50 d-none" style="background: rgba(120,53,15,0.2);">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small fw-bold text-warning">No Ball — Select runs scored off bat (Free Hit next ball!)</span>
+                <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="cp3dNbCancel">Cancel</button>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <?php for ($r = 0; $r <= 6; $r++): ?>
+                    <button type="button" class="btn btn-sm btn-warning fw-bold px-3 cp3d-nb-run-btn" data-cp3d-nb="<?= $r ?>">NB+<?= $r ?> (<?= $r + 1 ?>)</button>
+                <?php endfor; ?>
+            </div>
+        </div>
+
+        <!-- Wicket Dismissal Drawer (with Caught/Run Out player picker + Free Hit Not Out rule) -->
+        <div id="cp3dWktBox" class="mt-3 p-3 rounded border border-danger border-opacity-50 d-none" style="background: rgba(127,29,29,0.2);">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <span class="small fw-bold text-danger"><i class="fas fa-skull-crossbones me-1"></i>Select Dismissal Type</span>
+                <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="cp3dWktCancel">Cancel</button>
+            </div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 cp3d-wkt-type" data-wt="caught">Caught Out</button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 cp3d-wkt-type" data-wt="run_out">Run Out</button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 cp3d-wkt-type" data-wt="stumped">Stumped Out</button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 cp3d-wkt-type" data-wt="lbw">LBW Out</button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 cp3d-wkt-type" data-wt="bowled">Bowled</button>
+                <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 cp3d-wkt-type" data-wt="hit_wicket">Hit Wicket</button>
+            </div>
+            <div id="cp3dOutPlayerWrap" class="mb-2 d-none">
+                <div class="small fw-semibold text-light mb-1">Which batsman got <span id="cp3dOutTypeLbl">OUT</span>?</div>
+                <div class="d-flex flex-wrap gap-2" id="cp3dOutPlayerBtns"></div>
+            </div>
+            <div id="cp3dFielderWrap" class="mb-2 d-none">
+                <label class="small fw-semibold text-light mb-1 d-block" id="cp3dFielderLbl">Fielder</label>
+                <select id="cp3dFielderSel" class="form-select form-select-sm" style="max-width:300px;">
+                    <option value="0">-- Select Player (Optional) --</option>
+                    <?php foreach ($liveBowlPlayers as $bw): ?>
+                        <option value="<?= (int)$bw['id'] ?>"><?= h($bw['full_name']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div id="cp3dRoRunsWrap" class="mb-2 d-none">
+                <div class="small fw-semibold text-light mb-1">Runs completed before Run Out</div>
+                <div class="d-flex gap-2">
+                    <button type="button" class="btn btn-sm btn-outline-warning cp3d-ro-run active" data-ro="0">0</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning cp3d-ro-run" data-ro="1">1</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning cp3d-ro-run" data-ro="2">2</button>
+                    <button type="button" class="btn btn-sm btn-outline-warning cp3d-ro-run" data-ro="3">3</button>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top border-danger border-opacity-25">
+                <span id="cp3dWktSummary" class="small text-warning">Choose a dismissal type above.</span>
+                <button type="button" class="btn btn-sm btn-danger fw-bold px-4" id="cp3dWktConfirm" disabled>Confirm Wicket</button>
+            </div>
+        </div>
+    </div>
+    <?php elseif (!$isDemoMode && $canScoreLive && !$hasGullyReady): ?>
+    <div class="card glass-card p-3 mb-3 d-flex flex-row justify-content-between align-items-center flex-wrap gap-2">
+        <span class="small text-light"><i class="fas fa-circle-info text-info me-1"></i>This match is scored via Ball-by-Ball Admin Scorer.</span>
+        <a href="admin/scoring/live_scoring.php?match_id=<?= (int)$match_id ?>&innings=<?= (int)$innings ?>" class="btn btn-sm btn-success rounded-pill px-3 fw-bold">
+            <i class="fas fa-pen-to-square me-1"></i>Open Live Scorer
+        </a>
+    </div>
+    <?php endif; ?>
 
     <!-- Detailed Match Analytics & Tactical Radar -->
     <div class="row g-3">
@@ -1624,4 +1789,370 @@ function setupRadarClick() {
 
 <script src="js/voice_and_reactions.js"></script>
 <script src="js/match_alerts.js"></script>
+<?php if (!$isDemoMode && $canScoreLive && $hasGullyReady && !empty($liveGullyInitial)): ?>
+<script>
+(function () {
+    const initialGully = <?= json_encode($liveGullyInitial) ?>;
+    const playerMap = <?= json_encode($liveScorePlayersMap) ?>;
+    const bowlCount = <?= count($liveBowlPlayers) ?>;
+    const wktLimit = <?= (int)$liveWicketsLimit ?>;
+    const saveUrl = <?= json_encode(url_for('live_score_board.php')) ?>;
+    const csrfToken = window.CP_CSRF_TOKEN || <?= json_encode(csrf_token()) ?>;
+
+    let gState = Object.assign({
+        started: true, innings: 1, runs: 0, wickets: 0, balls: 0,
+        striker_id: 0, non_striker_id: 0, bowler_id: 0, last_over_bowler_id: 0,
+        is_free_hit: false, out_player_ids: [], recent_balls: [], player_stats: {}
+    }, initialGully || {});
+    gState.innings = Number(gState.innings) || 1;
+    gState.runs = Number(gState.runs) || 0;
+    gState.wickets = Number(gState.wickets) || 0;
+    gState.balls = Number(gState.balls) || 0;
+    gState.striker_id = Number(gState.striker_id) || 0;
+    gState.non_striker_id = Number(gState.non_striker_id) || 0;
+    gState.bowler_id = Number(gState.bowler_id) || 0;
+    gState.last_over_bowler_id = Number(gState.last_over_bowler_id) || 0;
+    gState.is_free_hit = Boolean(gState.is_free_hit);
+    gState.out_player_ids = Array.isArray(gState.out_player_ids) ? gState.out_player_ids.map(Number).filter(x => x > 0) : [];
+    gState.recent_balls = Array.isArray(gState.recent_balls) ? gState.recent_balls : [];
+    if (!gState.player_stats || typeof gState.player_stats !== 'object' || Array.isArray(gState.player_stats)) {
+        gState.player_stats = {};
+    }
+
+    const hist = [];
+    const sSel = document.getElementById('cp3dStriker');
+    const nsSel = document.getElementById('cp3dNonStriker');
+    const bSel = document.getElementById('cp3dBowler');
+    const noticeEl = document.getElementById('cp3dScorerNotice');
+    const statusEl = document.getElementById('cp3dSaveStatus');
+    const nbBox = document.getElementById('cp3dNbBox');
+    const wktBox = document.getElementById('cp3dWktBox');
+    const outWrap = document.getElementById('cp3dOutPlayerWrap');
+    const outTypeLbl = document.getElementById('cp3dOutTypeLbl');
+    const outBtns = document.getElementById('cp3dOutPlayerBtns');
+    const fldWrap = document.getElementById('cp3dFielderWrap');
+    const fldLbl = document.getElementById('cp3dFielderLbl');
+    const fldSel = document.getElementById('cp3dFielderSel');
+    const roWrap = document.getElementById('cp3dRoRunsWrap');
+    const wktSummary = document.getElementById('cp3dWktSummary');
+    const wktConfirm = document.getElementById('cp3dWktConfirm');
+
+    let pWktType = '';
+    let pOutId = 0;
+    let pRoRuns = 0;
+
+    function getStat(pid) {
+        const k = String(pid);
+        if (!gState.player_stats[k]) {
+            gState.player_stats[k] = { runs: 0, balls: 0, fours: 0, sixes: 0, bowled_balls: 0, runs_conceded: 0, wickets: 0, catches: 0, runouts: 0, stumpings: 0 };
+        }
+        const ps = gState.player_stats[k];
+        ['fours', 'sixes', 'catches', 'runouts', 'stumpings'].forEach(f => { if (ps[f] === undefined) ps[f] = 0; });
+        return ps;
+    }
+
+    function setNotice(msg) {
+        if (!noticeEl) return;
+        if (!msg) { noticeEl.classList.add('d-none'); return; }
+        noticeEl.textContent = msg;
+        noticeEl.classList.remove('d-none');
+    }
+
+    function pushBall(label, type) {
+        gState.recent_balls.push({ label, type });
+        if (gState.recent_balls.length > 12) gState.recent_balls = gState.recent_balls.slice(-12);
+    }
+
+    function syncDropdowns() {
+        const outSet = new Set(gState.out_player_ids);
+        [sSel, nsSel].forEach(sel => {
+            if (!sel) return;
+            Array.from(sel.options).forEach(opt => {
+                const pid = Number(opt.value);
+                if (pid <= 0) return;
+                const base = playerMap[String(pid)] || opt.textContent.replace(' (OUT)', '');
+                opt.disabled = outSet.has(pid);
+                opt.textContent = outSet.has(pid) ? `${base} (OUT)` : base;
+            });
+        });
+        if (sSel) sSel.value = String(gState.striker_id || 0);
+        if (nsSel) nsSel.value = String(gState.non_striker_id || 0);
+        if (bSel) {
+            Array.from(bSel.options).forEach(opt => {
+                const pid = Number(opt.value);
+                if (pid <= 0) return;
+                const base = playerMap[String(pid)] || opt.textContent.replace(' (Prev Over)', '');
+                const blocked = (bowlCount > 1 && gState.last_over_bowler_id > 0 && pid === gState.last_over_bowler_id);
+                opt.disabled = blocked;
+                opt.textContent = blocked ? `${base} (Prev Over)` : base;
+            });
+            bSel.value = String(gState.bowler_id || 0);
+        }
+    }
+
+    function validReady() {
+        const outSet = new Set(gState.out_player_ids);
+        if (!gState.striker_id || !gState.non_striker_id || !gState.bowler_id) {
+            setNotice('Select Striker, Non-Striker, and Bowler before adding the next ball.');
+            return false;
+        }
+        if (gState.striker_id === gState.non_striker_id) {
+            setNotice('Striker and Non-Striker must be different players.');
+            return false;
+        }
+        if (outSet.has(gState.striker_id) || outSet.has(gState.non_striker_id)) {
+            setNotice('An OUT batsman cannot continue batting.');
+            return false;
+        }
+        if (gState.wickets >= wktLimit) {
+            setNotice('All out / wickets limit reached!');
+            return false;
+        }
+        setNotice('');
+        return true;
+    }
+
+    async function saveAndRefresh(ballDetails) {
+        syncDropdowns();
+        if (ballDetails) {
+            gState.last_ball_details = ballDetails;
+            if (field3d) field3d.triggerLiveBallSequence(ballDetails);
+        }
+        if (statusEl) statusEl.innerHTML = '<i class="fas fa-spinner fa-spin text-warning me-1"></i>Saving...';
+        try {
+            const fd = new FormData();
+            fd.append('action', 'save_score');
+            fd.append('ajax', '1');
+            fd.append('match_id', String(matchId));
+            fd.append('csrf_token', csrfToken);
+            fd.append('gully_json', JSON.stringify(gState));
+            const resp = await fetch(saveUrl, { method: 'POST', body: fd });
+            const json = await resp.json();
+            if (!resp.ok || !json.success) {
+                throw new Error(json.error || 'Save failed');
+            }
+            if (statusEl) statusEl.innerHTML = '<i class="fas fa-check-circle text-success me-1"></i>Saved &amp; synced live!';
+            const stResp = await fetch(`${apiMatchStateUrl}?match_id=${matchId}&innings=${innings}`);
+            const stData = await stResp.json();
+            if (stData && stData.setup_complete !== false) {
+                if (ballDetails && stData.last_ball_details) lastRecordedBallId = stData.last_ball_details.id;
+                applyMatchData(stData);
+            }
+        } catch (err) {
+            if (statusEl) statusEl.innerHTML = `<i class="fas fa-triangle-exclamation text-danger me-1"></i>${err.message || 'Save error'}`;
+            setNotice(err.message || 'Could not save score.');
+        }
+    }
+
+    function swapStrike() {
+        const t = gState.striker_id;
+        gState.striker_id = gState.non_striker_id;
+        gState.non_striker_id = t;
+    }
+
+    function addRun(r) {
+        nbBox.classList.add('d-none');
+        wktBox.classList.add('d-none');
+        if (!validReady()) return;
+        hist.push(JSON.stringify(gState));
+
+        const s = getStat(gState.striker_id);
+        const bw = getStat(gState.bowler_id);
+        s.runs += r; s.balls += 1;
+        if (r === 4) s.fours += 1;
+        if (r === 6) s.sixes += 1;
+        bw.bowled_balls += 1; bw.runs_conceded += r;
+        gState.runs += r; gState.balls += 1; gState.is_free_hit = false;
+        pushBall(String(r), r === 6 ? 'six' : (r === 4 ? 'four' : (r === 0 ? 'dot' : 'run')));
+
+        if (r % 2 === 1) swapStrike();
+        if (gState.balls > 0 && gState.balls % 6 === 0) {
+            swapStrike();
+            gState.last_over_bowler_id = gState.bowler_id;
+            if (bowlCount > 1) { gState.bowler_id = 0; setNotice('Over complete! Pick a new Bowler above.'); }
+        }
+        const idx = Math.max(0, gState.balls - 1);
+        saveAndRefresh({ id: Date.now(), over: Math.floor(idx / 6), ball: (idx % 6) + 1, runs: r, extras: 0, total_runs: r, extra_type: 'none', is_wicket: false, wicket_type: 'none' });
+    }
+
+    function addWide() {
+        nbBox.classList.add('d-none');
+        wktBox.classList.add('d-none');
+        if (!validReady()) return;
+        hist.push(JSON.stringify(gState));
+        getStat(gState.bowler_id).runs_conceded += 1;
+        gState.runs += 1;
+        pushBall('Wd', 'extra');
+        saveAndRefresh({ id: Date.now(), over: Math.floor(gState.balls / 6), ball: (gState.balls % 6) + 1, runs: 0, extras: 1, total_runs: 1, extra_type: 'wide', is_wicket: false, wicket_type: 'none' });
+    }
+
+    function addNoBall(extraBat) {
+        nbBox.classList.add('d-none');
+        wktBox.classList.add('d-none');
+        if (!validReady()) return;
+        hist.push(JSON.stringify(gState));
+        const s = getStat(gState.striker_id);
+        const bw = getStat(gState.bowler_id);
+        const tot = 1 + extraBat;
+        if (extraBat > 0) {
+            s.runs += extraBat;
+            if (extraBat === 4) s.fours += 1;
+            if (extraBat === 6) s.sixes += 1;
+        }
+        s.balls += 1; bw.runs_conceded += tot;
+        gState.runs += tot; gState.is_free_hit = true;
+        pushBall(extraBat > 0 ? `Nb+${extraBat}` : 'Nb', 'extra');
+        if (extraBat % 2 === 1) swapStrike();
+        setNotice(`No Ball + ${extraBat} (${tot} total) — FREE HIT next ball!`);
+        saveAndRefresh({ id: Date.now(), over: Math.floor(gState.balls / 6), ball: (gState.balls % 6) + 1, runs: extraBat, extras: 1, total_runs: tot, extra_type: 'no_ball', is_wicket: false, wicket_type: 'none' });
+    }
+
+    function updateWktSummary() {
+        const labels = { caught: 'Caught Out', run_out: 'Run Out', stumped: 'Stumped Out', lbw: 'LBW Out', bowled: 'Bowled', hit_wicket: 'Hit Wicket' };
+        if (!pWktType) { wktSummary.textContent = 'Choose a dismissal type above.'; wktConfirm.disabled = true; return; }
+        const oid = pOutId || gState.striker_id;
+        const oname = playerMap[String(oid)] || 'Batsman';
+        const fid = Number(fldSel.value) || 0;
+        const fname = fid > 0 ? (playerMap[String(fid)] || 'Fielder') : '';
+        const fhProt = gState.is_free_hit && pWktType !== 'run_out';
+        if (fhProt) {
+            wktSummary.textContent = `FREE HIT! ${oname} (${labels[pWktType]}) is NOT OUT — continues batting!`;
+            wktConfirm.textContent = 'Call Not Out (Free Hit)';
+            wktConfirm.className = 'btn btn-sm btn-warning text-dark fw-bold px-4';
+        } else {
+            wktSummary.textContent = `${oname} — ${labels[pWktType]}${fname ? ' (by ' + fname + ')' : ''}${pWktType === 'run_out' && pRoRuns > 0 ? ' + ' + pRoRuns + 'r' : ''}`;
+            wktConfirm.textContent = 'Confirm Wicket';
+            wktConfirm.className = 'btn btn-sm btn-danger fw-bold px-4';
+        }
+        wktConfirm.disabled = false;
+    }
+
+    function recordWicket() {
+        if (!pWktType || !validReady()) return;
+        wktBox.classList.add('d-none');
+        hist.push(JSON.stringify(gState));
+
+        const targetOut = (pOutId > 0 && (pOutId === gState.striker_id || pOutId === gState.non_striker_id)) ? pOutId : gState.striker_id;
+        const fid = Number(fldSel.value) || 0;
+        const s = getStat(gState.striker_id);
+        const bw = getStat(gState.bowler_id);
+        const oname = playerMap[String(targetOut)] || 'Batsman';
+        const labels = { caught: 'Caught Out', run_out: 'Run Out', stumped: 'Stumped Out', lbw: 'LBW Out', bowled: 'Bowled', hit_wicket: 'Hit Wicket' };
+
+        // Official Free Hit rule: Caught, LBW, Hit Wicket, Bowled, Stumped are NOT OUT
+        if (gState.is_free_hit && pWktType !== 'run_out') {
+            s.balls += 1; bw.bowled_balls += 1; gState.balls += 1; gState.is_free_hit = false;
+            pushBall('FH•0', 'dot');
+            if (gState.balls % 6 === 0) {
+                swapStrike();
+                gState.last_over_bowler_id = gState.bowler_id;
+                if (bowlCount > 1) gState.bowler_id = 0;
+            }
+            setNotice(`FREE HIT! ${oname} (${labels[pWktType]}) is NOT OUT — continues batting!`);
+            const idx = Math.max(0, gState.balls - 1);
+            saveAndRefresh({ id: Date.now(), over: Math.floor(idx / 6), ball: (idx % 6) + 1, runs: 0, extras: 0, total_runs: 0, extra_type: 'none', is_wicket: false, wicket_type: 'none' });
+            return;
+        }
+
+        const roExtra = pWktType === 'run_out' ? Math.max(0, pRoRuns) : 0;
+        s.balls += 1;
+        if (roExtra > 0) { s.runs += roExtra; bw.runs_conceded += roExtra; gState.runs += roExtra; }
+        bw.bowled_balls += 1;
+        if (pWktType !== 'run_out') bw.wickets += 1;
+        if (fid > 0) {
+            const fs = getStat(fid);
+            if (pWktType === 'caught') fs.catches += 1;
+            else if (pWktType === 'run_out') fs.runouts += 1;
+            else if (pWktType === 'stumped') fs.stumpings += 1;
+        }
+        if (!gState.out_player_ids.includes(targetOut)) gState.out_player_ids.push(targetOut);
+        gState.wickets += 1; gState.balls += 1; gState.is_free_hit = false;
+        const shortTag = { caught: 'W (C)', run_out: 'W (RO)', stumped: 'W (St)', lbw: 'W (LBW)', bowled: 'W (B)', hit_wicket: 'W (HW)' }[pWktType] || 'W';
+        pushBall(roExtra > 0 ? `${roExtra}+${shortTag}` : shortTag, 'wicket');
+
+        const overDone = gState.balls % 6 === 0;
+        if (overDone) {
+            gState.last_over_bowler_id = gState.bowler_id;
+            if (bowlCount > 1) gState.bowler_id = 0;
+        }
+        if (gState.wickets < wktLimit) {
+            const wasNs = (targetOut === gState.non_striker_id);
+            if (wasNs) gState.non_striker_id = 0; else gState.striker_id = 0;
+            setNotice(`${oname} (${labels[pWktType]})! Select next ${wasNs ? 'Non-Striker' : 'Striker'}${overDone && bowlCount > 1 ? ' and new Bowler' : ''}.`);
+        } else {
+            setNotice(`${oname} (${labels[pWktType]})! All out!`);
+        }
+        const idx = Math.max(0, gState.balls - 1);
+        saveAndRefresh({ id: Date.now(), over: Math.floor(idx / 6), ball: (idx % 6) + 1, runs: roExtra, extras: 0, total_runs: roExtra, extra_type: 'none', is_wicket: true, wicket_type: pWktType, out_player_id: targetOut, fielder_id: fid > 0 ? fid : null });
+    }
+
+    document.querySelectorAll('.cp3d-run-btn').forEach(b => b.addEventListener('click', () => addRun(Number(b.dataset.cp3dRun))));
+    document.getElementById('cp3dWideBtn').addEventListener('click', addWide);
+    document.getElementById('cp3dNbBtn').addEventListener('click', () => { wktBox.classList.add('d-none'); nbBox.classList.toggle('d-none'); });
+    document.getElementById('cp3dNbCancel').addEventListener('click', () => nbBox.classList.add('d-none'));
+    document.querySelectorAll('.cp3d-nb-run-btn').forEach(b => b.addEventListener('click', () => addNoBall(Number(b.dataset.cp3dNb))));
+
+    document.getElementById('cp3dWicketBtn').addEventListener('click', () => {
+        nbBox.classList.add('d-none');
+        if (!validReady()) return;
+        pWktType = ''; pOutId = gState.striker_id; pRoRuns = 0; fldSel.value = '0';
+        document.querySelectorAll('.cp3d-wkt-type').forEach(b => { b.classList.remove('btn-danger'); b.classList.add('btn-outline-danger'); });
+        outWrap.classList.add('d-none'); fldWrap.classList.add('d-none'); roWrap.classList.add('d-none');
+        wktBox.classList.toggle('d-none');
+        updateWktSummary();
+    });
+    document.getElementById('cp3dWktCancel').addEventListener('click', () => wktBox.classList.add('d-none'));
+    document.querySelectorAll('.cp3d-wkt-type').forEach(b => b.addEventListener('click', () => {
+        pWktType = b.dataset.wt; pOutId = gState.striker_id; pRoRuns = 0;
+        document.querySelectorAll('.cp3d-wkt-type').forEach(x => {
+            x.classList.toggle('btn-danger', x === b);
+            x.classList.toggle('btn-outline-danger', x !== b);
+        });
+        if (pWktType === 'run_out' || pWktType === 'caught') {
+            outTypeLbl.textContent = pWktType === 'run_out' ? 'Run Out' : 'Caught Out';
+            const cands = [];
+            if (gState.striker_id > 0) cands.push({ id: gState.striker_id, role: 'Striker', name: playerMap[String(gState.striker_id)] || 'Striker' });
+            if (gState.non_striker_id > 0 && gState.non_striker_id !== gState.striker_id) cands.push({ id: gState.non_striker_id, role: 'Non-Striker', name: playerMap[String(gState.non_striker_id)] || 'Non-Striker' });
+            outBtns.innerHTML = cands.map((c, i) => `<button type="button" class="btn btn-sm ${i === 0 ? 'btn-danger active' : 'btn-outline-light'} cp3d-out-btn" data-op="${c.id}">${c.name} (${c.role})</button>`).join('');
+            outBtns.querySelectorAll('.cp3d-out-btn').forEach(ob => ob.addEventListener('click', () => {
+                pOutId = Number(ob.dataset.op);
+                outBtns.querySelectorAll('.cp3d-out-btn').forEach(x => {
+                    x.classList.toggle('btn-danger', x === ob); x.classList.toggle('active', x === ob); x.classList.toggle('btn-outline-light', x !== ob);
+                });
+                updateWktSummary();
+            }));
+            outWrap.classList.remove('d-none');
+        } else { outWrap.classList.add('d-none'); }
+
+        if (['caught', 'run_out', 'stumped'].includes(pWktType)) {
+            fldLbl.textContent = pWktType === 'caught' ? 'Caught by (Fielder)' : (pWktType === 'run_out' ? 'Run Out by (Fielder)' : 'Stumped by (Keeper / Fielder)');
+            fldWrap.classList.remove('d-none');
+        } else { fldWrap.classList.add('d-none'); fldSel.value = '0'; }
+        roWrap.classList.toggle('d-none', pWktType !== 'run_out');
+        document.querySelectorAll('.cp3d-ro-run').forEach(x => x.classList.toggle('active', x.dataset.ro === '0'));
+        updateWktSummary();
+    }));
+    document.querySelectorAll('.cp3d-ro-run').forEach(b => b.addEventListener('click', () => {
+        pRoRuns = Number(b.dataset.ro) || 0;
+        document.querySelectorAll('.cp3d-ro-run').forEach(x => x.classList.toggle('active', x === b));
+        updateWktSummary();
+    }));
+    fldSel.addEventListener('change', updateWktSummary);
+    wktConfirm.addEventListener('click', recordWicket);
+
+    document.getElementById('cp3dUndoBtn').addEventListener('click', () => {
+        if (!hist.length) { setNotice('No ball from this session to undo — use Full Scorer for older balls.'); return; }
+        gState = JSON.parse(hist.pop());
+        setNotice('Last ball undone.');
+        saveAndRefresh(null);
+    });
+    document.getElementById('cp3dSwapBtn').addEventListener('click', () => { swapStrike(); saveAndRefresh(null); });
+    sSel.addEventListener('change', () => { gState.striker_id = Number(sSel.value) || 0; setNotice(''); saveAndRefresh(null); });
+    nsSel.addEventListener('change', () => { gState.non_striker_id = Number(nsSel.value) || 0; setNotice(''); saveAndRefresh(null); });
+    bSel.addEventListener('change', () => { gState.bowler_id = Number(bSel.value) || 0; setNotice(''); saveAndRefresh(null); });
+
+    syncDropdowns();
+})();
+</script>
+<?php endif; ?>
 <?php require_once __DIR__ . '/footer.php'; ?>
