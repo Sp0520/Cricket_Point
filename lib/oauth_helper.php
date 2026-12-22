@@ -64,17 +64,70 @@ function cp_oauth_ensure_columns(PDO $pdo): void
         return;
     }
     $checked = true;
-    $alters = [
-        'username' => "ALTER TABLE users ADD COLUMN username VARCHAR(60) NULL, ADD UNIQUE KEY uq_users_username (username)",
-        'google_id' => "ALTER TABLE users ADD COLUMN google_id VARCHAR(120) NULL, ADD UNIQUE KEY uq_users_google_id (google_id)",
-        'facebook_id' => "ALTER TABLE users ADD COLUMN facebook_id VARCHAR(120) NULL, ADD UNIQUE KEY uq_users_facebook_id (facebook_id)",
-        'auth_provider' => "ALTER TABLE users ADD COLUMN auth_provider ENUM('local','google','facebook') NOT NULL DEFAULT 'local'",
+
+    $existingCols = [];
+    try {
+        $st = $pdo->query('SHOW COLUMNS FROM `users`');
+        if ($st) {
+            foreach ($st->fetchAll(PDO::FETCH_COLUMN) as $colName) {
+                $existingCols[strtolower((string)$colName)] = true;
+            }
+        }
+    } catch (Throwable $e) {
+        // Fallback: try individual ALTER TABLE calls below
+    }
+
+    $columnSql = [
+        'username' => 'ALTER TABLE `users` ADD COLUMN `username` VARCHAR(60) NULL',
+        'google_id' => 'ALTER TABLE `users` ADD COLUMN `google_id` VARCHAR(120) NULL',
+        'facebook_id' => 'ALTER TABLE `users` ADD COLUMN `facebook_id` VARCHAR(120) NULL',
+        'auth_provider' => "ALTER TABLE `users` ADD COLUMN `auth_provider` ENUM('local','google','facebook') NOT NULL DEFAULT 'local'",
     ];
-    foreach ($alters as $col => $sql) {
-        if (!has_table_column($pdo, 'users', $col)) {
+
+    foreach ($columnSql as $col => $sql) {
+        if (!isset($existingCols[$col])) {
+            try {
+                $pdo->exec($sql);
+                $existingCols[$col] = true;
+            } catch (Throwable $e) {
+                $msg = $e->getMessage();
+                // Ignore duplicate column race condition (MySQL/TiDB 1060)
+                if (stripos($msg, 'Duplicate column') === false && stripos($msg, '1060') === false) {
+                    $checked = false;
+                    throw new RuntimeException("Could not add missing users.{$col} column: {$msg}", 0, $e);
+                }
+                $existingCols[$col] = true;
+            }
+        }
+    }
+
+    $existingIndexes = [];
+    try {
+        $stIdx = $pdo->query('SHOW INDEX FROM `users`');
+        if ($stIdx) {
+            foreach ($stIdx->fetchAll(PDO::FETCH_ASSOC) as $idxRow) {
+                $keyName = strtolower((string)($idxRow['Key_name'] ?? ''));
+                if ($keyName !== '') {
+                    $existingIndexes[$keyName] = true;
+                }
+            }
+        }
+    } catch (Throwable $e) {
+        return;
+    }
+
+    $indexSql = [
+        'uq_users_username' => 'ALTER TABLE `users` ADD UNIQUE KEY `uq_users_username` (`username`)',
+        'uq_users_google_id' => 'ALTER TABLE `users` ADD UNIQUE KEY `uq_users_google_id` (`google_id`)',
+        'uq_users_facebook_id' => 'ALTER TABLE `users` ADD UNIQUE KEY `uq_users_facebook_id` (`facebook_id`)',
+    ];
+
+    foreach ($indexSql as $idxName => $sql) {
+        if (!isset($existingIndexes[$idxName])) {
             try {
                 $pdo->exec($sql);
             } catch (Throwable $e) {
+                // Non-fatal if index already exists or provider limits index creation
             }
         }
     }
