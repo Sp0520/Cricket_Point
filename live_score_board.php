@@ -5,6 +5,7 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/access.php';
 require_once __DIR__ . '/scoring.php';
+require_once __DIR__ . '/database/cricket_db.php';
 
 require_admin_or_organizer();
 

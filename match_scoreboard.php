@@ -2117,7 +2117,12 @@ function setupRadarClick() {
             fd.append('csrf_token', csrfToken);
             fd.append('gully_json', JSON.stringify(gState));
             const resp = await fetch(saveUrl, { method: 'POST', body: fd });
-            const json = await resp.json();
+            const rawText = await resp.text();
+            let json = null;
+            try { json = JSON.parse(rawText); } catch (parseErr) {}
+            if (!json) {
+                throw new Error(resp.ok ? 'Server returned an invalid response.' : `Save failed (HTTP ${resp.status}).`);
+            }
             if (!resp.ok || !json.success) {
                 throw new Error(json.error || 'Save failed');
             }
@@ -2127,7 +2132,7 @@ function setupRadarClick() {
                 refreshScoreboard();
             }
         } catch (err) {
-            if (statusEl) statusEl.innerHTML = `<i class="fas fa-triangle-exclamation text-danger me-1"></i>${err.message || 'Save error'}`;
+            if (statusEl) statusEl.innerHTML = `<span style="color:#fca5a5;"><i class="fas fa-triangle-exclamation me-1"></i>${err.message || 'Save error'}</span>`;
             setNotice(err.message || 'Could not save score.');
         }
     }
