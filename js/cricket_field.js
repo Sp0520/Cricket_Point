@@ -84,6 +84,16 @@ class CricketField3D {
         this.pitchMap3dVisible = false;
         this.recentAnalyticsBalls = [];
         this._followLook = new THREE.Vector3(0, 1.5, 4);
+        this._followTargetPos = new THREE.Vector3(24, 16, -34);
+        this._followTargetLook = new THREE.Vector3(0, 1.4, 6);
+        this._labelVec = new THREE.Vector3();
+        this._viewW = 640;
+        this._viewH = 420;
+        this._boundAnimate = this.animate.bind(this);
+        this._isLowPower = (typeof window !== 'undefined') && (
+            window.innerWidth <= 768 ||
+            (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4)
+        );
 
         // Colors
         this.colors = {
@@ -194,21 +204,24 @@ class CricketField3D {
 
         const width = this.container.clientWidth || 640;
         const height = this.container.clientHeight || 420;
+        this._viewW = width;
+        this._viewH = height;
 
         // Camera
         this.camera = new THREE.PerspectiveCamera(44, width / height, 0.2, 600);
         this.updateResponsiveFov(width, height);
 
-        // High-Graphics WebGL Renderer
+        // Fast, High-Clarity WebGL Renderer (smart DPR cap for smooth 60 FPS)
         this.renderer = new THREE.WebGLRenderer({
-            antialias: true,
+            antialias: !this._isLowPower,
             alpha: false,
             powerPreference: 'high-performance'
         });
         this.renderer.setSize(width, height);
-        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        const maxDpr = (this._isLowPower || this.options.isMini) ? 1.25 : 1.5;
+        this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr));
         this.renderer.shadowMap.enabled = true;
-        this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+        this.renderer.shadowMap.type = THREE.PCFShadowMap;
         this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
         this.renderer.toneMappingExposure = 1.24;
         if (THREE.sRGBEncoding !== undefined) {
@@ -303,7 +316,7 @@ class CricketField3D {
 
         // Realistic distant stadium dust/haze motes catching the floodlights
         if (!this.options.isMini) {
-            const hazeCount = 160;
+            const hazeCount = this._isLowPower ? 55 : 90;
             const hazePos = new Float32Array(hazeCount * 3);
             for (let i = 0; i < hazeCount; i++) {
                 const a = Math.random() * Math.PI * 2;
@@ -326,7 +339,7 @@ class CricketField3D {
         }
 
         // Subtle starfield for night stadium sky
-        const starCount = 450;
+        const starCount = this._isLowPower ? 180 : 260;
         const starPositions = new Float32Array(starCount * 3);
         for (let i = 0; i < starCount; i++) {
             const theta = Math.random() * Math.PI * 2;
@@ -407,8 +420,9 @@ class CricketField3D {
         this.mainLight = new THREE.DirectionalLight(0xfff6e5, 1.32);
         this.mainLight.position.set(46, 82, -36);
         this.mainLight.castShadow = true;
-        this.mainLight.shadow.mapSize.width = this.options.isMini ? 1024 : 2048;
-        this.mainLight.shadow.mapSize.height = this.options.isMini ? 1024 : 2048;
+        const shadowSize = (this.options.isMini || this._isLowPower) ? 512 : 1024;
+        this.mainLight.shadow.mapSize.width = shadowSize;
+        this.mainLight.shadow.mapSize.height = shadowSize;
         this.mainLight.shadow.camera.near = 5;
         this.mainLight.shadow.camera.far = 240;
         const d = 76;
@@ -479,7 +493,7 @@ class CricketField3D {
 
     buildGround() {
         const radius = 64;
-        const segments = 96;
+        const segments = this._isLowPower ? 48 : 64;
 
         // High-res realistic broadcast mowed cricket outfield (checkered lawn stripes + turf micro-grain)
         const canvas = document.createElement('canvas');
@@ -534,8 +548,9 @@ class CricketField3D {
         ctx.fillStyle = edgeGrad;
         ctx.fillRect(0, 0, 1024, 1024);
 
-        // Micro grass blade grain noise
-        for (let n = 0; n < 8000; n++) {
+        // Fast micro grass blade grain noise
+        const grassGrains = this._isLowPower ? 1000 : 2000;
+        for (let n = 0; n < grassGrains; n++) {
             const nx = Math.random() * 1024;
             const ny = Math.random() * 1024;
             ctx.fillStyle = Math.random() > 0.5 ? 'rgba(180,235,170,0.035)' : 'rgba(8,30,12,0.045)';
@@ -545,7 +560,7 @@ class CricketField3D {
         const texture = new THREE.CanvasTexture(canvas);
         const roughTexture = new THREE.CanvasTexture(roughCanvas);
         if (this.renderer && this.renderer.capabilities) {
-            const aniso = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+            const aniso = Math.min(4, this.renderer.capabilities.getMaxAnisotropy());
             texture.anisotropy = aniso;
             roughTexture.anisotropy = aniso;
         }
@@ -665,7 +680,8 @@ class CricketField3D {
         }
 
         // Fine clay cracks & dry soil patches
-        for (let i = 0; i < 1800; i++) {
+        const soilGrains = this._isLowPower ? 380 : 650;
+        for (let i = 0; i < soilGrains; i++) {
             const x = Math.random() * 512;
             const y = Math.random() * 1024;
             const w = 1 + Math.random() * 4;
@@ -819,7 +835,7 @@ class CricketField3D {
             const cushion = new THREE.Mesh(cushionGeom, cushionMat);
             cushion.position.set(Math.cos(a) * boundaryRadius, 0.23, Math.sin(a) * boundaryRadius);
             cushion.rotation.y = -a + Math.PI / 2;
-            cushion.castShadow = true;
+            cushion.castShadow = false;
             cushion.receiveShadow = true;
             this.fieldGroup.add(cushion);
         }
@@ -896,7 +912,7 @@ class CricketField3D {
             const screenGroup = new THREE.Group();
             const board = new THREE.Mesh(new THREE.BoxGeometry(16, 7.5, 0.5), sightMat);
             board.position.y = 4.2;
-            board.castShadow = true;
+            board.castShadow = false;
             screenGroup.add(board);
 
             const frame = new THREE.Mesh(new THREE.BoxGeometry(16.6, 8.0, 0.35), frameMat);
@@ -1019,7 +1035,7 @@ class CricketField3D {
         this.fieldGroup.add(roofLightRing);
 
         // Stadium Crowd Points (2,400 spectators in stands)
-        const crowdCount = this.options.isMini ? 700 : 2400;
+        const crowdCount = (this.options.isMini || this._isLowPower) ? 550 : 1200;
         const crowdPositions = new Float32Array(crowdCount * 3);
         const crowdColors = new Float32Array(crowdCount * 3);
         const palette = [
@@ -1399,8 +1415,9 @@ class CricketField3D {
         this.ballCorona.scale.set(1.25, 1.25, 1);
         this.ball.add(this.ballCorona);
 
-        if (!this.options.isMini) {
+        if (!this.options.isMini && !this._isLowPower) {
             this.ballLight = new THREE.PointLight(0xffffff, 1.1, 14, 2);
+            this.ballLight.visible = false;
             this.ball.add(this.ballLight);
         }
 
@@ -2524,18 +2541,20 @@ class CricketField3D {
             onComplete: () => {
                 this.setPlayerRunning('bowler', false);
                 this.isAnimating = false;
+                if (this.ballLight) this.ballLight.visible = false;
                 this.activeBallTimeline = null;
             }
         });
+        if (this.ballLight) this.ballLight.visible = true;
         const useSlowMo = options.slowMo !== undefined ? !!options.slowMo : this.slowMoEnabled;
         tl.timeScale(useSlowMo ? 0.35 : 1);
         this.activeBallTimeline = tl;
 
-        // 1. Bowler Run-Up with animated stride
-        this.setPlayerRunning('bowler', true, 17);
+        // 1. Bowler Run-Up with snappy animated stride
+        this.setPlayerRunning('bowler', true, 19);
         tl.to(bowler.position, {
             z: -10.5,
-            duration: 0.85,
+            duration: 0.48,
             ease: 'power1.in',
             onComplete: () => {
                 this.setPlayerRunning('bowler', false);
@@ -3285,16 +3304,19 @@ class CricketField3D {
         if (!this.container || !this.renderer || !this.camera) return;
         const width = this.container.clientWidth || 400;
         const height = this.container.clientHeight || 300;
+        this._viewW = width;
+        this._viewH = height;
         this.updateResponsiveFov(width, height);
         this.updateLabelDensity(width);
         this.renderer.setSize(width, height);
     }
 
     animate() {
-        this._rafId = requestAnimationFrame(this.animate.bind(this));
+        this._rafId = requestAnimationFrame(this._boundAnimate);
+        if (document.hidden) return;
         const t = this.clock.getElapsedTime();
 
-        // Drone orbit & cinematic Follow-Ball Action Cam
+        // Drone orbit & cinematic Follow-Ball Action Cam (zero per-frame allocs)
         if (this.currentCameraView === 'drone' && this.camera) {
             this.droneAngle += 0.0028;
             const radius = 64;
@@ -3306,18 +3328,19 @@ class CricketField3D {
             this.camera.lookAt(0, 3, 0);
         } else if (this.currentCameraView === 'follow' && this.camera && this.ball) {
             const ballActive = this.isAnimating && this.ball.position.y > 0.05;
-            const desiredPos = ballActive
-                ? new THREE.Vector3(
+            if (ballActive) {
+                this._followTargetPos.set(
                     this.ball.position.x * 0.65 + 14,
                     Math.max(5.5, this.ball.position.y + 7.5),
                     this.ball.position.z * 0.55 - 19
-                )
-                : new THREE.Vector3(24, 16, -34);
-            const desiredLook = ballActive
-                ? this.ball.position.clone()
-                : new THREE.Vector3(0, 1.4, 6);
-            this.camera.position.lerp(desiredPos, 0.065);
-            this._followLook.lerp(desiredLook, 0.12);
+                );
+                this._followTargetLook.copy(this.ball.position);
+            } else {
+                this._followTargetPos.set(24, 16, -34);
+                this._followTargetLook.set(0, 1.4, 6);
+            }
+            this.camera.position.lerp(this._followTargetPos, 0.08);
+            this._followLook.lerp(this._followTargetLook, 0.14);
             this.camera.lookAt(this._followLook);
         } else if (this.controls && this.controls.enabled) {
             this.controls.update();
@@ -3375,9 +3398,11 @@ class CricketField3D {
     }
 
     updateLabels() {
-        const tempV = new THREE.Vector3();
-        const widthHalf = (this.container.clientWidth || 400) / 2;
-        const heightHalf = (this.container.clientHeight || 300) / 2;
+        const tempV = this._labelVec;
+        const widthHalf = (this._viewW || 400) * 0.5;
+        const heightHalf = (this._viewH || 300) * 0.5;
+        const maxX = this._viewW - 24;
+        const maxY = this._viewH - 24;
 
         Object.keys(this.playerLabels).forEach(id => {
             const labelObj = this.playerLabels[id];
@@ -3385,21 +3410,31 @@ class CricketField3D {
             tempV.y += 2.15;
             tempV.project(this.camera);
 
+            const el = labelObj.element;
             if (tempV.z > 1 || tempV.z < -1) {
-                labelObj.element.style.opacity = '0';
-                labelObj.element.style.pointerEvents = 'none';
+                if (labelObj._lastVis !== 0) {
+                    el.style.opacity = '0';
+                    el.style.pointerEvents = 'none';
+                    labelObj._lastVis = 0;
+                }
                 return;
             }
 
-            const x = (tempV.x * widthHalf) + widthHalf;
-            const y = -(tempV.y * heightHalf) + heightHalf;
+            const x = Math.round(((tempV.x * widthHalf) + widthHalf) * 2) * 0.5;
+            const y = Math.round((-(tempV.y * heightHalf) + heightHalf) * 2) * 0.5;
+            if (labelObj._lastX === x && labelObj._lastY === y) return;
+            labelObj._lastX = x;
+            labelObj._lastY = y;
 
-            // Fade if near outer edges
-            const outOfBounds = x < 24 || x > (widthHalf * 2 - 24) || y < 24 || y > (heightHalf * 2 - 24);
-            labelObj.element.style.opacity = outOfBounds ? '0.2' : '1';
-            labelObj.element.style.pointerEvents = (this.options.isMini || outOfBounds) ? 'none' : 'auto';
-            labelObj.element.style.left = `${x}px`;
-            labelObj.element.style.top = `${y}px`;
+            const outOfBounds = x < 24 || x > maxX || y < 24 || y > maxY;
+            const vis = outOfBounds ? 1 : 2;
+            if (labelObj._lastVis !== vis) {
+                el.style.opacity = outOfBounds ? '0.2' : '1';
+                el.style.pointerEvents = (this.options.isMini || outOfBounds) ? 'none' : 'auto';
+                labelObj._lastVis = vis;
+            }
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
         });
     }
 }

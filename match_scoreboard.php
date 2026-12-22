@@ -966,16 +966,31 @@ function playStadiumTone(kind) {
     } catch (e) {}
 }
 
+let sseHealthy = false;
+let fallbackPollTimer = null;
 function initScoreboardRefresh() {
     refreshScoreboard();
-    // Use SSE live stream when available; keep light 6s safety fallback poll
+    // Use SSE live stream exclusively when healthy; fall back to 10s polling only if SSE fails
     if (window.EventSource && !isDemoMode && matchId > 0) {
         try {
             const es = new EventSource(`api/match_stream.php?match_id=${matchId}&innings=${innings}`);
+            es.addEventListener('open', () => {
+                sseHealthy = true;
+                if (fallbackPollTimer) { clearInterval(fallbackPollTimer); fallbackPollTimer = null; }
+            });
             es.addEventListener('update', () => refreshScoreboard());
-        } catch (e) {}
+            es.addEventListener('error', () => {
+                sseHealthy = false;
+                if (!fallbackPollTimer) {
+                    fallbackPollTimer = setInterval(() => { if (!document.hidden) refreshScoreboard(); }, 10000);
+                }
+            });
+        } catch (e) {
+            fallbackPollTimer = setInterval(() => { if (!document.hidden) refreshScoreboard(); }, 10000);
+        }
+    } else if (!isDemoMode && matchId > 0) {
+        fallbackPollTimer = setInterval(() => { if (!document.hidden) refreshScoreboard(); }, 10000);
     }
-    setInterval(refreshScoreboard, 6000);
     if (window.CPFanBar && !isDemoMode && matchId > 0) {
         CPFanBar.startPolling(matchId);
     }
@@ -1912,10 +1927,40 @@ function setupRadarClick() {
         return true;
     }
 
+    function applyOptimisticHud() {
+        const oversStr = Math.floor(gState.balls / 6) + '.' + (gState.balls % 6);
+        const crrStr = gState.balls > 0 ? (gState.runs / (gState.balls / 6)).toFixed(2) : '0.00';
+        const rEl = document.getElementById('hudRuns'); if (rEl) rEl.textContent = String(gState.runs);
+        const wEl = document.getElementById('hudWickets'); if (wEl) wEl.textContent = String(gState.wickets);
+        const oEl = document.getElementById('hudOvers'); if (oEl) oEl.textContent = oversStr;
+        const cEl = document.getElementById('hudCrr'); if (cEl) cEl.textContent = crrStr;
+        const fhEl = document.getElementById('freeHitBadge'); if (fhEl) fhEl.style.display = gState.is_free_hit ? 'inline-block' : 'none';
+        const tlEl = document.getElementById('ballTimeline');
+        if (tlEl) {
+            tlEl.innerHTML = gState.recent_balls.slice(-6).map(b => {
+                const lbl = b.label || '0';
+                const cls = b.type === 'wicket' ? 'wicket' : (lbl === '6' ? 'runs-6' : (lbl === '4' ? 'runs-4' : (b.type === 'extra' ? 'extra' : (lbl === '0' ? 'runs-0' : 'runs-1'))));
+                return `<span class="ball-dot ${cls}">${lbl}</span>`;
+            }).join('');
+        }
+        const sSt = gState.player_stats[String(gState.striker_id)] || {};
+        const nsSt = gState.player_stats[String(gState.non_striker_id)] || {};
+        const bSt = gState.player_stats[String(gState.bowler_id)] || {};
+        const sn = document.getElementById('hudStrikerName'); if (sn && gState.striker_id) sn.textContent = playerMap[String(gState.striker_id)] || '-';
+        const ss = document.getElementById('hudStrikerScore'); if (ss) ss.textContent = `${sSt.runs || 0} (${sSt.balls || 0})`;
+        const nsn = document.getElementById('hudNonStrikerName'); if (nsn && gState.non_striker_id) nsn.textContent = playerMap[String(gState.non_striker_id)] || '-';
+        const nss = document.getElementById('hudNonStrikerScore'); if (nss) nss.textContent = `${nsSt.runs || 0} (${nsSt.balls || 0})`;
+        const bn = document.getElementById('hudBowlerName'); if (bn && gState.bowler_id) bn.textContent = playerMap[String(gState.bowler_id)] || '-';
+        const bb = Number(bSt.bowled_balls || 0);
+        const bf = document.getElementById('hudBowlerFigures'); if (bf) bf.textContent = `${bSt.wickets || 0}W • ${Math.floor(bb / 6)}.${bb % 6} ov`;
+    }
+
     async function saveAndRefresh(ballDetails) {
         syncDropdowns();
+        applyOptimisticHud();
         if (ballDetails) {
             gState.last_ball_details = ballDetails;
+            lastRecordedBallId = ballDetails.id;
             if (field3d) field3d.triggerLiveBallSequence(ballDetails);
         }
         if (statusEl) statusEl.innerHTML = '<i class="fas fa-spinner fa-spin text-warning me-1"></i>Saving...';
@@ -1932,11 +1977,9 @@ function setupRadarClick() {
                 throw new Error(json.error || 'Save failed');
             }
             if (statusEl) statusEl.innerHTML = '<i class="fas fa-check-circle text-success me-1"></i>Saved &amp; synced live!';
-            const stResp = await fetch(`${apiMatchStateUrl}?match_id=${matchId}&innings=${innings}`);
-            const stData = await stResp.json();
-            if (stData && stData.setup_complete !== false) {
-                if (ballDetails && stData.last_ball_details) lastRecordedBallId = stData.last_ball_details.id;
-                applyMatchData(stData);
+            // Skip redundant full fetch when SSE is already connected & pushing updates
+            if (!sseHealthy) {
+                refreshScoreboard();
             }
         } catch (err) {
             if (statusEl) statusEl.innerHTML = `<i class="fas fa-triangle-exclamation text-danger me-1"></i>${err.message || 'Save error'}`;
