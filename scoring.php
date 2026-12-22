@@ -64,7 +64,7 @@ function sync_gully_state_to_stats(PDO $pdo, int $matchId, array $state): ?array
             ) VALUES (
                 :mid, :pid, :inn,
                 :runs, :fours, :sixes, :wkts,
-                0, 0, 0, 0,
+                :catches, :runouts, :stumpings, 0,
                 :bf, :sr, :econ,
                 :bb, :rc, :is_out,
                 :fp, :pts
@@ -74,6 +74,9 @@ function sync_gully_state_to_stats(PDO $pdo, int $matchId, array $state): ?array
                 fours = VALUES(fours),
                 sixes = VALUES(sixes),
                 wickets = VALUES(wickets),
+                catches = VALUES(catches),
+                runouts = VALUES(runouts),
+                stumpings = VALUES(stumpings),
                 balls_faced = VALUES(balls_faced),
                 strike_rate = VALUES(strike_rate),
                 economy = VALUES(economy),
@@ -97,13 +100,17 @@ function sync_gully_state_to_stats(PDO $pdo, int $matchId, array $state): ?array
                 $fours = max(0, (int)($ps['fours'] ?? 0));
                 $sixes = max(0, (int)($ps['sixes'] ?? 0));
                 $wickets = max(0, (int)($ps['wickets'] ?? 0));
+                $catches = max(0, (int)($ps['catches'] ?? 0));
+                $runouts = max(0, (int)($ps['runouts'] ?? 0));
+                $stumpings = max(0, (int)($ps['stumpings'] ?? 0));
                 $ballsBowled = max(0, (int)($ps['bowled_balls'] ?? 0));
                 $runsConceded = max(0, (int)($ps['runs_conceded'] ?? 0));
                 $isOut = in_array($playerId, $outIds, true) ? 1 : 0;
 
                 if (
                     $runs === 0 && $ballsFaced === 0 && $fours === 0 &&
-                    $sixes === 0 && $wickets === 0 && $ballsBowled === 0 &&
+                    $sixes === 0 && $wickets === 0 && $catches === 0 &&
+                    $runouts === 0 && $stumpings === 0 && $ballsBowled === 0 &&
                     $runsConceded === 0 && $isOut === 0
                 ) {
                     continue;
@@ -116,6 +123,9 @@ function sync_gully_state_to_stats(PDO $pdo, int $matchId, array $state): ?array
                     'fours' => $fours,
                     'sixes' => $sixes,
                     'wickets' => $wickets,
+                    'catches' => $catches,
+                    'runouts' => $runouts,
+                    'stumpings' => $stumpings,
                     'balls_faced' => $ballsFaced,
                     'balls_bowled' => $ballsBowled,
                     'runs_conceded' => $runsConceded,
@@ -130,6 +140,9 @@ function sync_gully_state_to_stats(PDO $pdo, int $matchId, array $state): ?array
                     ':fours' => $fours,
                     ':sixes' => $sixes,
                     ':wkts' => $wickets,
+                    ':catches' => $catches,
+                    ':runouts' => $runouts,
+                    ':stumpings' => $stumpings,
                     ':bf' => $ballsFaced,
                     ':sr' => $strikeRate,
                     ':econ' => $economy,

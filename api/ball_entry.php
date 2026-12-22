@@ -288,6 +288,10 @@ function record_wicket_ball(int $match_id, int $innings): void
     $non_striker_id = (int)($_POST['non_striker_id'] ?? 0);
     $wicket_type = $_POST['wicket_type'] ?? 'bowled';
     $fielder_id = (int)($_POST['fielder_id'] ?? 0);
+    $out_player_id = (int)($_POST['out_player_id'] ?? 0);
+    if ($out_player_id <= 0 || ($out_player_id !== $striker_id && $out_player_id !== $non_striker_id)) {
+        $out_player_id = $striker_id;
+    }
     $extra_type = $_POST['extra_type'] ?? 'none';
     $runs = (int)($_POST['runs'] ?? 0);
     $extra_runs = (int)($_POST['extra_runs'] ?? 0);
@@ -322,7 +326,7 @@ function record_wicket_ball(int $match_id, int $innings): void
         throw new Exception('Failed to record wicket');
     }
 
-    // Mark batsman as out
+    // Mark selected batsman as out (supports Non-Striker run out!)
     $pdo->prepare("
         UPDATE player_match_stats
         SET is_out = 1
@@ -331,44 +335,46 @@ function record_wicket_ball(int $match_id, int $innings): void
             AND innings_number = :innings
     ")->execute([
         ':match_id' => $match_id,
-        ':player_id' => $striker_id,
+        ':player_id' => $out_player_id,
         ':innings' => $innings
     ]);
 
-    // Update bowler wicket count
-    $st = $pdo->prepare("
-        SELECT id FROM player_match_stats
-        WHERE match_id = :match_id 
-            AND player_id = :player_id
-            AND innings_number = :innings
-    ");
-    $st->execute([
-        ':match_id' => $match_id,
-        ':player_id' => $bowler_id,
-        ':innings' => $innings
-    ]);
-
-    if ($st->fetch()) {
-        $pdo->prepare("
-            UPDATE player_match_stats
-            SET wickets = wickets + 1
+    // Update bowler wicket count (not credited on run_out)
+    if ($wicket_type !== 'run_out') {
+        $st = $pdo->prepare("
+            SELECT id FROM player_match_stats
             WHERE match_id = :match_id 
                 AND player_id = :player_id
                 AND innings_number = :innings
-        ")->execute([
+        ");
+        $st->execute([
             ':match_id' => $match_id,
             ':player_id' => $bowler_id,
             ':innings' => $innings
         ]);
-    } else {
-        $pdo->prepare("
-            INSERT INTO player_match_stats (match_id, player_id, innings_number, wickets)
-            VALUES (:match_id, :player_id, :innings, 1)
-        ")->execute([
-            ':match_id' => $match_id,
-            ':player_id' => $bowler_id,
-            ':innings' => $innings
-        ]);
+
+        if ($st->fetch()) {
+            $pdo->prepare("
+                UPDATE player_match_stats
+                SET wickets = wickets + 1
+                WHERE match_id = :match_id 
+                    AND player_id = :player_id
+                    AND innings_number = :innings
+            ")->execute([
+                ':match_id' => $match_id,
+                ':player_id' => $bowler_id,
+                ':innings' => $innings
+            ]);
+        } else {
+            $pdo->prepare("
+                INSERT INTO player_match_stats (match_id, player_id, innings_number, wickets)
+                VALUES (:match_id, :player_id, :innings, 1)
+            ")->execute([
+                ':match_id' => $match_id,
+                ':player_id' => $bowler_id,
+                ':innings' => $innings
+            ]);
+        }
     }
 
     // Update fielder stats if applicable

@@ -504,6 +504,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $bIsWkt = !empty($lb['is_wicket']) ? 1 : 0;
                     $bWktType = $bIsWkt ? (string)($lb['wicket_type'] ?? 'bowled') : 'none';
                     if (!in_array($bWktType, ['none','bowled','caught','lbw','run_out','stumped','hit_wicket','other'], true)) $bWktType = 'other';
+                    $bFielderId = ($bIsWkt && !empty($lb['fielder_id'])) ? (int)$lb['fielder_id'] : null;
 
                     $dupChk = $pdo->prepare('SELECT COUNT(*) FROM ball_by_ball WHERE match_id = :mid AND innings = :inn AND over_number = :ov AND ball_number = :bl AND runs_off_bat = :r AND is_wicket = :w');
                     $dupChk->execute([':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall, ':r' => $bRuns, ':w' => $bIsWkt]);
@@ -513,12 +514,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                                 match_id, innings, over_number, ball_number,
                                 bowler_id, striker_id, non_striker_id,
                                 runs_off_bat, extras, extra_type,
-                                is_wicket, wicket_type, total_runs, is_legal
+                                is_wicket, wicket_type, fielder_id, total_runs, is_legal
                             ) VALUES (
                                 :mid, :inn, :ov, :bl,
                                 :bw, :st, :ns,
                                 :rob, :ex, :et,
-                                :iw, :wt, :tot, :leg
+                                :iw, :wt, :fid, :tot, :leg
                             )
                         ')->execute([
                             ':mid' => $formMatchId, ':inn' => $bInn, ':ov' => $bOver, ':bl' => $bBall,
@@ -526,7 +527,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ':st' => ((int)($decoded['striker_id'] ?? 0)) ?: null,
                             ':ns' => ((int)($decoded['non_striker_id'] ?? 0)) ?: null,
                             ':rob' => $bRuns, ':ex' => $bExtras, ':et' => $bExtra,
-                            ':iw' => $bIsWkt, ':wt' => $bWktType, ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
+                            ':iw' => $bIsWkt, ':wt' => $bWktType, ':fid' => $bFielderId ?: null,
+                            ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
                         ]);
                     }
                 }
@@ -1676,6 +1678,72 @@ if ($isOrganizer) {
                 </div>
             </div>
 
+            <!-- Wicket Type & Player Selection Drawer -->
+            <div id="wicketOptionsBox" class="sb-nb-drawer mt-3 d-none" style="border-color: rgba(239,68,68,0.55); background: rgba(127,29,29,0.18);">
+                <div class="d-flex justify-content-between align-items-center mb-2">
+                    <span class="fw-bold text-danger small">
+                        <i class="fas fa-skull-crossbones me-1"></i> Select Dismissal Type
+                    </span>
+                    <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" id="cancelWicketBtn">Cancel</button>
+                </div>
+
+                <div class="d-flex flex-wrap gap-2 mb-3" id="wicketTypeBtnGroup">
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 wkt-type-btn" data-wkt-type="caught">
+                        <i class="fas fa-hand me-1"></i> Caught Out
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 wkt-type-btn" data-wkt-type="run_out">
+                        <i class="fas fa-person-running me-1"></i> Run Out
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 wkt-type-btn" data-wkt-type="stumped">
+                        <i class="fas fa-shield-halved me-1"></i> Stumped Out
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 wkt-type-btn" data-wkt-type="lbw">
+                        <i class="fas fa-shoe-prints me-1"></i> LBW Out
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 wkt-type-btn" data-wkt-type="bowled">
+                        <i class="fas fa-burst me-1"></i> Bowled
+                    </button>
+                    <button type="button" class="btn btn-sm btn-outline-danger fw-bold px-3 wkt-type-btn" data-wkt-type="hit_wicket">
+                        <i class="fas fa-gavel me-1"></i> Hit Wicket
+                    </button>
+                </div>
+
+                <!-- Step 2: Which player got OUT (shown for Run Out & Caught Out) -->
+                <div id="wktOutPlayerSection" class="mb-3 d-none">
+                    <div class="small fw-semibold text-light mb-1">Which batsman got <span id="wktOutTypeLabel">OUT</span>?</div>
+                    <div class="d-flex flex-wrap gap-2" id="wktOutPlayerChoices"></div>
+                </div>
+
+                <!-- Step 3: Fielder dropdown (shown for Caught Out, Run Out, Stumped Out) -->
+                <div id="wktFielderSection" class="mb-3 d-none">
+                    <label for="wktFielderSelect" class="small fw-semibold text-light mb-1 d-block" id="wktFielderLabel">Select Fielder</label>
+                    <select id="wktFielderSelect" class="form-select form-select-sm">
+                        <option value="0">-- Select Player (Optional) --</option>
+                        <?php foreach ($bowlingPlayers as $bp): ?>
+                            <option value="<?= (int)$bp['id'] ?>"><?= h($bp['full_name']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+
+                <!-- Optional runs completed on Run Out -->
+                <div id="wktRunOutRunsSection" class="mb-3 d-none">
+                    <div class="small fw-semibold text-light mb-1">Runs completed before Run Out</div>
+                    <div class="d-flex gap-2">
+                        <button type="button" class="btn btn-sm btn-outline-warning wkt-ro-run-btn active" data-ro-run="0">0</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning wkt-ro-run-btn" data-ro-run="1">1</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning wkt-ro-run-btn" data-ro-run="2">2</button>
+                        <button type="button" class="btn btn-sm btn-outline-warning wkt-ro-run-btn" data-ro-run="3">3</button>
+                    </div>
+                </div>
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 pt-2 border-top border-danger border-opacity-25">
+                    <div id="wktSummaryText" class="small text-warning">Choose a dismissal type above.</div>
+                    <button type="button" class="btn btn-danger btn-sm fw-bold px-4" id="confirmWicketBtn" disabled>
+                        <i class="fas fa-check me-1"></i> Confirm Wicket
+                    </button>
+                </div>
+            </div>
+
             <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-3 border-top border-secondary border-opacity-50">
                 <div id="saveStatusText" class="small cp-muted">
                     <i class="fas fa-cloud-arrow-up me-1 text-success"></i> Live auto-save enabled
@@ -1763,6 +1831,20 @@ if ($isOrganizer) {
     const saveStatusText = document.getElementById('saveStatusText');
     const noBallOptionsBox = document.getElementById('noBallOptionsBox');
     const cancelNoBallBtn = document.getElementById('cancelNoBallBtn');
+    const wicketOptionsBox = document.getElementById('wicketOptionsBox');
+    const cancelWicketBtn = document.getElementById('cancelWicketBtn');
+    const wktOutPlayerSection = document.getElementById('wktOutPlayerSection');
+    const wktOutTypeLabel = document.getElementById('wktOutTypeLabel');
+    const wktOutPlayerChoices = document.getElementById('wktOutPlayerChoices');
+    const wktFielderSection = document.getElementById('wktFielderSection');
+    const wktFielderLabel = document.getElementById('wktFielderLabel');
+    const wktFielderSelect = document.getElementById('wktFielderSelect');
+    const wktRunOutRunsSection = document.getElementById('wktRunOutRunsSection');
+    const wktSummaryText = document.getElementById('wktSummaryText');
+    const confirmWicketBtn = document.getElementById('confirmWicketBtn');
+    let pendingWicketType = '';
+    let pendingOutPlayerId = 0;
+    let pendingRunOutRuns = 0;
     const strikerStatLine = document.getElementById('strikerStatLine');
     const nonStrikerStatLine = document.getElementById('nonStrikerStatLine');
     const bowlerStatLine = document.getElementById('bowlerStatLine');
@@ -1792,10 +1874,13 @@ if ($isOrganizer) {
     function getPlayerStats(pid) {
         const key = String(pid);
         if (!state.player_stats[key]) {
-            state.player_stats[key] = { runs: 0, balls: 0, fours: 0, sixes: 0, bowled_balls: 0, runs_conceded: 0, wickets: 0 };
+            state.player_stats[key] = { runs: 0, balls: 0, fours: 0, sixes: 0, bowled_balls: 0, runs_conceded: 0, wickets: 0, catches: 0, runouts: 0, stumpings: 0 };
         }
         if (state.player_stats[key].fours === undefined) state.player_stats[key].fours = 0;
         if (state.player_stats[key].sixes === undefined) state.player_stats[key].sixes = 0;
+        if (state.player_stats[key].catches === undefined) state.player_stats[key].catches = 0;
+        if (state.player_stats[key].runouts === undefined) state.player_stats[key].runouts = 0;
+        if (state.player_stats[key].stumpings === undefined) state.player_stats[key].stumpings = 0;
         return state.player_stats[key];
     }
 
@@ -2271,29 +2356,167 @@ if ($isOrganizer) {
         autoSaveState();
     }
 
-    function wicket() {
+    function hideWicketOptions() {
+        if (wicketOptionsBox) wicketOptionsBox.classList.add('d-none');
+        pendingWicketType = '';
+        pendingOutPlayerId = 0;
+        pendingRunOutRuns = 0;
+        if (wktFielderSelect) wktFielderSelect.value = '0';
+        if (confirmWicketBtn) confirmWicketBtn.disabled = true;
+        document.querySelectorAll('.wkt-type-btn').forEach(b => {
+            b.classList.remove('btn-danger', 'active');
+            b.classList.add('btn-outline-danger');
+        });
+    }
+
+    function updateWicketSummary() {
+        if (!wktSummaryText || !confirmWicketBtn) return;
+        const typeLabels = {
+            caught: 'Caught Out',
+            run_out: 'Run Out',
+            stumped: 'Stumped Out',
+            lbw: 'LBW Out',
+            bowled: 'Bowled',
+            hit_wicket: 'Hit Wicket'
+        };
+        if (!pendingWicketType) {
+            wktSummaryText.textContent = 'Choose a dismissal type above.';
+            confirmWicketBtn.disabled = true;
+            return;
+        }
+        const outId = pendingOutPlayerId || state.striker_id;
+        const outName = playerNameMap[String(outId)] || 'Batsman';
+        const fId = Number(wktFielderSelect ? wktFielderSelect.value : 0) || 0;
+        const fName = fId > 0 ? (playerNameMap[String(fId)] || 'Fielder') : '';
+        let msg = `${outName} — ${typeLabels[pendingWicketType] || pendingWicketType}`;
+        if (fName) msg += ` (by ${fName})`;
+        if (pendingWicketType === 'run_out' && pendingRunOutRuns > 0) msg += ` + ${pendingRunOutRuns} run(s)`;
+        wktSummaryText.textContent = msg;
+        confirmWicketBtn.disabled = false;
+    }
+
+    function selectWicketType(wType) {
+        pendingWicketType = wType;
+        pendingOutPlayerId = state.striker_id;
+        pendingRunOutRuns = 0;
+
+        document.querySelectorAll('.wkt-type-btn').forEach(b => {
+            const active = b.dataset.wktType === wType;
+            b.classList.toggle('btn-danger', active);
+            b.classList.toggle('active', active);
+            b.classList.toggle('btn-outline-danger', !active);
+        });
+
+        // Show "Which batsman got out?" picker for Run Out & Caught Out
+        if ((wType === 'run_out' || wType === 'caught') && wktOutPlayerSection && wktOutPlayerChoices) {
+            wktOutTypeLabel.textContent = wType === 'run_out' ? 'Run Out' : 'Caught Out';
+            const candidates = [];
+            if (state.striker_id > 0) {
+                candidates.push({ id: state.striker_id, role: 'Striker', name: playerNameMap[String(state.striker_id)] || 'Striker' });
+            }
+            if (state.non_striker_id > 0 && state.non_striker_id !== state.striker_id) {
+                candidates.push({ id: state.non_striker_id, role: 'Non-Striker', name: playerNameMap[String(state.non_striker_id)] || 'Non-Striker' });
+            }
+            wktOutPlayerChoices.innerHTML = candidates.map((c, idx) => `
+                <button type="button" class="btn btn-sm ${idx === 0 ? 'btn-danger active' : 'btn-outline-light'} wkt-out-player-btn" data-out-pid="${c.id}">
+                    ${c.name} <span class="opacity-75">(${c.role})</span>
+                </button>
+            `).join('');
+            wktOutPlayerSection.classList.remove('d-none');
+        } else if (wktOutPlayerSection) {
+            wktOutPlayerSection.classList.add('d-none');
+        }
+
+        // Show Fielder dropdown for Caught Out, Run Out, Stumped Out
+        if (['caught', 'run_out', 'stumped'].includes(wType) && wktFielderSection && wktFielderLabel) {
+            wktFielderLabel.textContent = wType === 'caught'
+                ? 'Caught by (Bowling Team Player)'
+                : (wType === 'run_out' ? 'Run Out by (Fielder)' : 'Stumped by (Wicketkeeper / Fielder)');
+            wktFielderSection.classList.remove('d-none');
+        } else if (wktFielderSection) {
+            wktFielderSection.classList.add('d-none');
+            if (wktFielderSelect) wktFielderSelect.value = '0';
+        }
+
+        // Optional completed runs for Run Out
+        if (wktRunOutRunsSection) {
+            wktRunOutRunsSection.classList.toggle('d-none', wType !== 'run_out');
+            document.querySelectorAll('.wkt-ro-run-btn').forEach(b => b.classList.toggle('active', b.dataset.roRun === '0'));
+        }
+
+        updateWicketSummary();
+    }
+
+    function openWicketOptions() {
         hideNoBallOptions();
+        if (!hasValidPlayers()) {
+            syncPlayerDropdowns();
+            return;
+        }
+        if (!wicketOptionsBox) {
+            wicket('bowled', state.striker_id, 0, 0);
+            return;
+        }
+        const opening = wicketOptionsBox.classList.contains('d-none');
+        hideWicketOptions();
+        if (opening) {
+            wicketOptionsBox.classList.remove('d-none');
+            updateWicketSummary();
+        }
+    }
+
+    function wicket(wicketType = 'bowled', outPlayerId = 0, fielderId = 0, runOutRuns = 0) {
+        hideNoBallOptions();
+        hideWicketOptions();
         if (!hasValidPlayers()) {
             syncPlayerDropdowns();
             return;
         }
         saveHist();
 
+        const targetOutId = (outPlayerId > 0 && (outPlayerId === state.striker_id || outPlayerId === state.non_striker_id))
+            ? outPlayerId
+            : state.striker_id;
         const strikerStats = getPlayerStats(state.striker_id);
         const bowlerStats = getPlayerStats(state.bowler_id);
+        const extraBatRuns = wicketType === 'run_out' ? Math.max(0, Number(runOutRuns) || 0) : 0;
 
         strikerStats.balls += 1;
+        if (extraBatRuns > 0) {
+            strikerStats.runs += extraBatRuns;
+            bowlerStats.runs_conceded += extraBatRuns;
+            state.runs += extraBatRuns;
+        }
         bowlerStats.bowled_balls += 1;
-        bowlerStats.wickets += 1;
+        if (wicketType !== 'run_out') {
+            bowlerStats.wickets += 1;
+        }
 
-        if (!state.out_player_ids.includes(state.striker_id)) {
-            state.out_player_ids.push(state.striker_id);
+        // Credit fielding stats for Caught / Run Out / Stumped
+        if (fielderId > 0) {
+            const fielderStats = getPlayerStats(fielderId);
+            if (wicketType === 'caught') fielderStats.catches += 1;
+            else if (wicketType === 'run_out') fielderStats.runouts += 1;
+            else if (wicketType === 'stumped') fielderStats.stumpings += 1;
+        }
+
+        if (!state.out_player_ids.includes(targetOutId)) {
+            state.out_player_ids.push(targetOutId);
         }
 
         state.wickets += 1;
         state.balls += 1;
         state.is_free_hit = false;
-        pushRecentBall('W', 'wicket');
+
+        const shortTag = {
+            caught: 'W (C)',
+            run_out: 'W (RO)',
+            stumped: 'W (St)',
+            lbw: 'W (LBW)',
+            bowled: 'W (B)',
+            hit_wicket: 'W (HW)'
+        }[wicketType] || 'W';
+        pushRecentBall(extraBatRuns > 0 ? `${extraBatRuns}+${shortTag}` : shortTag, 'wicket');
 
         const overCompleted = state.balls > 0 && state.balls % 6 === 0;
         if (overCompleted) {
@@ -2303,16 +2526,32 @@ if ($isOrganizer) {
             }
         }
 
+        const outName = playerNameMap[String(targetOutId)] || 'Batsman';
+        const fName = fielderId > 0 ? (playerNameMap[String(fielderId)] || '') : '';
+        const typePretty = {
+            caught: 'Caught Out',
+            run_out: 'Run Out',
+            stumped: 'Stumped Out',
+            lbw: 'LBW Out',
+            bowled: 'Bowled',
+            hit_wicket: 'Hit Wicket'
+        }[wicketType] || 'Out';
+
         let notice = '';
         if (state.wickets < wicketsLimit) {
-            state.striker_id = 0;
-            if (overCompleted && bowlingPlayerCount > 1) {
-                notice = 'Wicket & Over complete! Select the next Striker (out batsmen cannot bat again) and choose a new Bowler.';
+            const wasNonStriker = (targetOutId === state.non_striker_id);
+            if (wasNonStriker) {
+                state.non_striker_id = 0;
             } else {
-                notice = 'Wicket! Select the next Striker above (out batsmen cannot bat again).';
+                state.striker_id = 0;
+            }
+            const slotLabel = wasNonStriker ? 'Non-Striker' : 'Striker';
+            notice = `${outName} (${typePretty}${fName ? ' by ' + fName : ''})! Select the next ${slotLabel} above.`;
+            if (overCompleted && bowlingPlayerCount > 1) {
+                notice += ' Over complete — choose a new Bowler too.';
             }
         } else {
-            notice = 'All out / wickets limit reached!';
+            notice = `${outName} (${typePretty}${fName ? ' by ' + fName : ''})! All out / wickets limit reached!`;
         }
 
         render(notice);
@@ -2321,12 +2560,14 @@ if ($isOrganizer) {
             id: Date.now(),
             over: Math.floor(wIdx / 6),
             ball: (wIdx % 6) + 1,
-            runs: 0,
+            runs: extraBatRuns,
             extras: 0,
-            total_runs: 0,
+            total_runs: extraBatRuns,
             extra_type: 'none',
             is_wicket: true,
-            wicket_type: 'bowled'
+            wicket_type: wicketType,
+            out_player_id: targetOutId,
+            fielder_id: fielderId > 0 ? fielderId : null
         });
         autoSaveState();
     }
@@ -2375,6 +2616,15 @@ if ($isOrganizer) {
     });
 
     cancelNoBallBtn.addEventListener('click', hideNoBallOptions);
+    if (cancelWicketBtn) cancelWicketBtn.addEventListener('click', hideWicketOptions);
+    if (wktFielderSelect) wktFielderSelect.addEventListener('change', updateWicketSummary);
+    if (confirmWicketBtn) {
+        confirmWicketBtn.addEventListener('click', () => {
+            if (!pendingWicketType) return;
+            const fid = Number(wktFielderSelect ? wktFielderSelect.value : 0) || 0;
+            wicket(pendingWicketType, pendingOutPlayerId || state.striker_id, fid, pendingRunOutRuns);
+        });
+    }
 
     function submitSecondInningsTransition() {
         document.getElementById('prepare-inn2-json').value = JSON.stringify(state);
@@ -2398,16 +2648,35 @@ if ($isOrganizer) {
         if (!btn) return;
 
         if (btn.dataset.run !== undefined) {
+            hideWicketOptions();
             addRun(parseInt(btn.dataset.run, 10));
         } else if (btn.dataset.extra === "wd") {
+            hideWicketOptions();
             wide();
         } else if (btn.dataset.extra === "nb") {
+            hideWicketOptions();
             openNoBallOptions();
         } else if (btn.dataset.nbRun !== undefined) {
             nb(parseInt(btn.dataset.nbRun, 10));
         } else if (btn.dataset.wicket) {
-            wicket();
+            openWicketOptions();
+        } else if (btn.dataset.wktType) {
+            selectWicketType(btn.dataset.wktType);
+        } else if (btn.dataset.outPid) {
+            pendingOutPlayerId = parseInt(btn.dataset.outPid, 10);
+            document.querySelectorAll('.wkt-out-player-btn').forEach(b => {
+                const active = b === btn;
+                b.classList.toggle('btn-danger', active);
+                b.classList.toggle('active', active);
+                b.classList.toggle('btn-outline-light', !active);
+            });
+            updateWicketSummary();
+        } else if (btn.dataset.roRun !== undefined) {
+            pendingRunOutRuns = parseInt(btn.dataset.roRun, 10) || 0;
+            document.querySelectorAll('.wkt-ro-run-btn').forEach(b => b.classList.toggle('active', b === btn));
+            updateWicketSummary();
         } else if (btn.dataset.undo) {
+            hideWicketOptions();
             undo();
         }
     });

@@ -290,17 +290,29 @@ require_once __DIR__ . '/../../header.php';
             <div class="modal-body">
                 <div class="mb-3">
                     <label class="form-label">Wicket Type</label>
+                    <div class="d-flex flex-wrap gap-1 mb-2" id="wicketQuickBtns">
+                        <button type="button" class="btn btn-sm btn-outline-danger wkt-quick-btn" data-type="caught">Caught Out</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger wkt-quick-btn" data-type="run_out">Run Out</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger wkt-quick-btn" data-type="stumped">Stumped Out</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger wkt-quick-btn" data-type="lbw">LBW Out</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger wkt-quick-btn" data-type="bowled">Bowled</button>
+                        <button type="button" class="btn btn-sm btn-outline-danger wkt-quick-btn" data-type="hit_wicket">Hit Wicket</button>
+                    </div>
                     <select id="wicketType" class="form-select">
                         <option value="bowled">Bowled</option>
-                        <option value="caught">Caught</option>
-                        <option value="lbw">LBW</option>
+                        <option value="caught">Caught Out</option>
+                        <option value="lbw">LBW Out</option>
                         <option value="run_out">Run Out</option>
-                        <option value="stumped">Stumped</option>
+                        <option value="stumped">Stumped Out</option>
                         <option value="hit_wicket">Hit Wicket</option>
                     </select>
                 </div>
+                <div class="mb-3" id="outPlayerDiv" style="display:none;">
+                    <label class="form-label" id="outPlayerLabel">Which Player Got Out?</label>
+                    <select id="outPlayerSelect" class="form-select"></select>
+                </div>
                 <div class="mb-3" id="fielderDiv" style="display:none;">
-                    <label class="form-label">Fielder</label>
+                    <label class="form-label" id="fielderLabel">Fielder</label>
                     <select id="fielder" class="form-select">
                         <option value="0">-- Select --</option>
                         <?php foreach ($bowlingPlayers as $p): ?>
@@ -468,12 +480,60 @@ document.addEventListener('DOMContentLoaded', function() {
     refreshScoreboard();
     setInterval(refreshScoreboard, 2000); // Refresh every 2 seconds
 
-    // Show fielder input based on wicket type
-    document.getElementById('wicketType').addEventListener('change', function() {
+    // Show out-player & fielder inputs based on wicket type
+    const syncWicketModalFields = (wType) => {
         const fielderDiv = document.getElementById('fielderDiv');
-        const fielderRequired = ['caught', 'stumped', 'run_out'].includes(this.value);
+        const fielderLabel = document.getElementById('fielderLabel');
+        const outPlayerDiv = document.getElementById('outPlayerDiv');
+        const outPlayerLabel = document.getElementById('outPlayerLabel');
+        const outPlayerSelect = document.getElementById('outPlayerSelect');
+
+        document.querySelectorAll('.wkt-quick-btn').forEach(b => {
+            const active = b.dataset.type === wType;
+            b.classList.toggle('btn-danger', active);
+            b.classList.toggle('btn-outline-danger', !active);
+        });
+
+        const fielderRequired = ['caught', 'stumped', 'run_out'].includes(wType);
         fielderDiv.style.display = fielderRequired ? 'block' : 'none';
+        if (fielderLabel) {
+            fielderLabel.textContent = wType === 'caught'
+                ? 'Caught By (Fielder)'
+                : (wType === 'run_out' ? 'Run Out By (Fielder)' : (wType === 'stumped' ? 'Stumped By (Keeper / Fielder)' : 'Fielder'));
+        }
+
+        const showOutPlayer = ['run_out', 'caught'].includes(wType);
+        if (outPlayerDiv && outPlayerSelect) {
+            outPlayerDiv.style.display = showOutPlayer ? 'block' : 'none';
+            if (showOutPlayer) {
+                if (outPlayerLabel) {
+                    outPlayerLabel.textContent = wType === 'run_out' ? 'Which Player Got Run Out?' : 'Which Player Got Caught Out?';
+                }
+                const sSel = document.getElementById('striker');
+                const nsSel = document.getElementById('nonStriker');
+                const opts = [];
+                if (sSel && sSel.value) {
+                    opts.push(`<option value="${sSel.value}">${sSel.options[sSel.selectedIndex].text} (Striker)</option>`);
+                }
+                if (nsSel && nsSel.value && nsSel.value !== (sSel ? sSel.value : '')) {
+                    opts.push(`<option value="${nsSel.value}">${nsSel.options[nsSel.selectedIndex].text} (Non-Striker)</option>`);
+                }
+                outPlayerSelect.innerHTML = opts.join('');
+            }
+        }
+    };
+
+    document.getElementById('wicketType').addEventListener('change', function() {
+        syncWicketModalFields(this.value);
     });
+    document.querySelectorAll('.wkt-quick-btn').forEach(btn => {
+        btn.addEventListener('click', function() {
+            const sel = document.getElementById('wicketType');
+            sel.value = this.dataset.type;
+            syncWicketModalFields(this.dataset.type);
+        });
+    });
+    window.syncWicketModalFields = syncWicketModalFields;
 
     // Update online/offline sync badge
     const updateSyncBadge = (pending, online) => {
@@ -685,6 +745,9 @@ function recordBall(runs, extraType = 'none') {
 }
 
 function recordWicket() {
+    if (window.syncWicketModalFields) {
+        window.syncWicketModalFields(document.getElementById('wicketType').value);
+    }
     wicketModal.show();
 }
 
@@ -694,6 +757,10 @@ function submitWicket() {
     const bowler = document.getElementById('bowler').value;
     const wicketType = document.getElementById('wicketType').value;
     const fielder = document.getElementById('fielder').value || 0;
+    const outPlayerEl = document.getElementById('outPlayerSelect');
+    const outPlayerId = (['run_out', 'caught'].includes(wicketType) && outPlayerEl && outPlayerEl.value)
+        ? outPlayerEl.value
+        : striker;
     const extraRuns = parseInt(document.getElementById('wicketExtraRuns').value) || 0;
 
     if (!striker || !nonStriker || !bowler) {
@@ -709,6 +776,7 @@ function submitWicket() {
     formData.append('non_striker_id', nonStriker);
     formData.append('bowler_id', bowler);
     formData.append('wicket_type', wicketType);
+    formData.append('out_player_id', outPlayerId);
     formData.append('fielder_id', fielder);
     formData.append('extra_runs', extraRuns);
 
