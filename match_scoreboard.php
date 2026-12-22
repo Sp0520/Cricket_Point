@@ -102,7 +102,7 @@ require_once __DIR__ . '/header.php';
             <h3 class="fw-bold mb-0 text-white"><?= h($match['match_name']) ?></h3>
             <div class="small cp-muted">
                 <i class="fas fa-location-dot me-1 text-success"></i><?= h($match['venue'] ?: 'Stadium Arena') ?>
-                <span class="mx-2">â€¢</span>
+                <span class="mx-2">•</span>
                 <i class="far fa-calendar me-1"></i><?= h($match['match_date']) ?>
             </div>
         </div>
@@ -187,11 +187,18 @@ require_once __DIR__ . '/header.php';
                     <button class="hud-btn" onclick="switchCamera('bowler', this)">Bowler</button>
                     <button class="hud-btn" onclick="switchCamera('batsman', this)">Striker</button>
                     <button class="hud-btn" onclick="switchCamera('drone', this)">Drone</button>
+                    <button class="hud-btn" onclick="switchCamera('follow', this)" title="Ball-Follow Action Cam">Follow</button>
                     <button class="hud-btn" onclick="switchCamera('top', this)">Top Radar</button>
                     <button class="hud-btn" onclick="switchCamera('free', this)">Free Orbit</button>
                 </div>
 
                 <div class="hud-pill-group hud-util-group">
+                    <button class="hud-btn" id="btnWagon3d" onclick="toggleWagon3D(this)" title="Toggle 3D Wagon Wheel Shot Arcs">
+                        <i class="fas fa-bullseye me-1 text-info"></i>Wagon 3D
+                    </button>
+                    <button class="hud-btn" id="btnPitchMap3d" onclick="togglePitchMap3D(this)" title="Toggle 3D Pitch Bounce Heatmap">
+                        <i class="fas fa-crosshairs me-1 text-warning"></i>Pitch Map
+                    </button>
                     <button class="hud-btn active" id="btnNightDay" onclick="toggleDayNight(this)" title="Toggle Stadium Night / Day">
                         <i class="fas fa-moon me-1"></i>Night
                     </button>
@@ -251,7 +258,7 @@ require_once __DIR__ . '/header.php';
             <!-- In-Ground Active Players Block (clickable to zoom in 3D ground!) -->
             <div class="scorebug-panel">
                 <div class="hud-player-row striker" onclick="focusGroundPlayer('striker')" title="Click to focus Striker in 3D Ground">
-                    <div class="text-truncate me-2"><span class="badge bg-warning text-dark me-1">â˜…</span><strong class="text-white" id="hudStrikerName">-</strong></div>
+                    <div class="text-truncate me-2"><span class="badge bg-warning text-dark me-1">★</span><strong class="text-white" id="hudStrikerName">-</strong></div>
                     <div class="fw-bold text-warning text-nowrap" id="hudStrikerScore">0 (0)</div>
                 </div>
                 <div class="hud-player-row" onclick="focusGroundPlayer('nonStriker')" title="Click to focus Non-Striker in 3D Ground">
@@ -259,8 +266,8 @@ require_once __DIR__ . '/header.php';
                     <div class="text-light fw-semibold text-nowrap" id="hudNonStrikerScore">0 (0)</div>
                 </div>
                 <div class="hud-player-row bowler" onclick="focusGroundPlayer('bowler')" title="Click to focus Bowler in 3D Ground">
-                    <div class="text-truncate me-2"><span class="badge bg-info text-dark me-1">âš¡</span><strong class="text-white" id="hudBowlerName">-</strong></div>
-                    <div class="fw-bold text-info text-nowrap" id="hudBowlerFigures">0W â€¢ 0.0 ov</div>
+                    <div class="text-truncate me-2"><span class="badge bg-info text-dark me-1">⚡</span><strong class="text-white" id="hudBowlerName">-</strong></div>
+                    <div class="fw-bold text-info text-nowrap" id="hudBowlerFigures">0W • 0.0 ov</div>
                 </div>
             </div>
 
@@ -285,6 +292,9 @@ require_once __DIR__ . '/header.php';
                 <div class="toolbar-btn-wrap d-flex flex-wrap align-items-center gap-2">
                     <button class="btn btn-sm btn-outline-light rounded-pill px-3" onclick="replayLastBall()">
                         <i class="fas fa-rotate-right me-1"></i>Replay Ball
+                    </button>
+                    <button class="btn btn-sm btn-outline-warning rounded-pill px-3" id="btnSlowMo" onclick="toggleSlowMo(this)" title="Replay deliveries in 0.35× broadcast slow motion">
+                        <i class="fas fa-gauge-simple-low me-1"></i>Slow-Mo
                     </button>
                     <button class="btn btn-sm btn-outline-info rounded-pill px-3" onclick="replayLastSix()">
                         <i class="fas fa-film me-1"></i>Last 6 Reel
@@ -367,7 +377,7 @@ require_once __DIR__ . '/header.php';
                             <div class="p-3 rounded player-highlight-card" id="strikerCard">
                                 <div class="d-flex justify-content-between align-items-center mb-1">
                                     <span class="fw-bold text-white" id="strikerName">-</span>
-                                    <span class="badge bg-warning text-dark">On Strike â˜…</span>
+                                    <span class="badge bg-warning text-dark">On Strike ★</span>
                                 </div>
                                 <div class="row g-2 mt-1">
                                     <div class="col-3"><span class="custom-stat-label d-block">Runs</span><strong class="text-white" id="strikerRuns">0</strong></div>
@@ -437,7 +447,7 @@ require_once __DIR__ . '/header.php';
                             <div class="col-4"><div class="p-2 rounded bg-dark bg-opacity-50 text-center small"><div class="cp-muted">Death</div><strong class="text-white" id="phaseDeath">0/0 (0.0)</strong></div></div>
                         </div>
                         <div class="small cp-muted mb-1">Fall of Wickets</div>
-                        <div id="fowStrip" class="d-flex flex-wrap gap-1 small"><span class="cp-muted">â€”</span></div>
+                        <div id="fowStrip" class="d-flex flex-wrap gap-1 small"><span class="cp-muted">—</span></div>
                     </div>
                 </div>
 
@@ -598,6 +608,7 @@ const oversLimit = <?= (int)$oversLimit ?>;
 const isDemoMode = <?= $isDemoMode ? 'true' : 'false' ?>;
 const isScoreboardReady = <?= ($isDemoMode || $isScoreboardReady) ? 'true' : 'false' ?>;
 const apiMatchStateUrl = <?= json_encode(url_for('api/match_state.php')) ?>;
+const apiWagonWheelUrl = <?= json_encode(url_for('api/wagon_wheel.php')) ?>;
 
 let field3d = null;
 let lastRecordedBallId = null;
@@ -624,12 +635,12 @@ const demoState = {
     non_striker: { id: 102, name: 'Rohan Verma', runs: 31, balls: 22 },
     bowler: { id: 201, name: 'Vikram Patel', overs: '3.4', wickets: 2 },
     last_six_balls: [
-        { display: '1', runs: 1, is_wicket: false, strike: 'Rohan Verma', bowler: 'Vikram Patel' },
-        { display: '6', runs: 6, is_wicket: false, strike: 'Aarav Sharma', bowler: 'Vikram Patel' },
-        { display: '0', runs: 0, is_wicket: false, strike: 'Aarav Sharma', bowler: 'Vikram Patel' },
-        { display: 'W', runs: 0, is_wicket: true, strike: 'Kabir Mehta', bowler: 'Vikram Patel' },
-        { display: '2', runs: 2, is_wicket: false, strike: 'Aarav Sharma', bowler: 'Vikram Patel' },
-        { display: '4', runs: 4, is_wicket: false, strike: 'Aarav Sharma', bowler: 'Vikram Patel' }
+        { display: '1', runs: 1, is_wicket: false, shot_angle: 118, shot_distance: 32, pitch_x: 46, pitch_y: 62, strike: 'Rohan Verma', bowler: 'Vikram Patel' },
+        { display: '6', runs: 6, is_wicket: false, shot_angle: 155, shot_distance: 98, pitch_x: 54, pitch_y: 74, strike: 'Aarav Sharma', bowler: 'Vikram Patel' },
+        { display: '0', runs: 0, is_wicket: false, shot_angle: 0, shot_distance: 0, pitch_x: 42, pitch_y: 44, strike: 'Aarav Sharma', bowler: 'Vikram Patel' },
+        { display: 'W', runs: 0, is_wicket: true, shot_angle: 0, shot_distance: 0, pitch_x: 50, pitch_y: 82, strike: 'Kabir Mehta', bowler: 'Vikram Patel' },
+        { display: '2', runs: 2, is_wicket: false, shot_angle: 265, shot_distance: 54, pitch_x: 62, pitch_y: 52, strike: 'Aarav Sharma', bowler: 'Vikram Patel' },
+        { display: '4', runs: 4, is_wicket: false, shot_angle: 52, shot_distance: 92, pitch_x: 38, pitch_y: 68, strike: 'Aarav Sharma', bowler: 'Vikram Patel' }
     ],
     batting_lineup: [
         { id: 101, full_name: 'Aarav Sharma', runs: 64, balls_faced: 36, fours: 7, sixes: 3, is_out: 0 },
@@ -674,7 +685,7 @@ const commentaries = {
     one: ['Quick single by {striker} to rotate the strike.'],
     zero: ['Solid defense by {striker}, dot ball from {bowler}.'],
     wide: ['Wide ball! {bowler} strays outside the tramline.'],
-    no_ball: ['No Ball! Overstepped by {bowler} â€” FREE HIT coming up!']
+    no_ball: ['No Ball! Overstepped by {bowler} — FREE HIT coming up!']
 };
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -696,12 +707,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (isDemoMode) {
         applyMatchData(demoState);
+        if (field3d) {
+            field3d.setAnalyticsOverlays(demoState.last_six_balls);
+        }
         // Play an opening showcase shot shortly after load
         setTimeout(() => {
             if (field3d) previewShot(6, false);
         }, 1200);
         return;
     }
+
+    load3DAnalyticsOverlays();
 
     if (innings === 2) {
         fetch(`${apiMatchStateUrl}?match_id=${matchId}&innings=1`)
@@ -840,7 +856,7 @@ function applyMatchData(data) {
         if (needed > 0 && ballsRemaining >= 0) {
             const msg = `Need ${needed} off ${ballsRemaining}b (RRR: ${data.score.required_run_rate})`;
             document.getElementById('requiredText').textContent = msg;
-            hudTargetLine.textContent = `Target ${data.score.target} â€¢ ${msg}`;
+            hudTargetLine.textContent = `Target ${data.score.target} • ${msg}`;
         } else if (needed <= 0) {
             document.getElementById('requiredText').textContent = 'Match Won by Batting Team!';
             hudTargetLine.textContent = 'Match Won!';
@@ -985,6 +1001,9 @@ function applyMatchData(data) {
         const isNewBall = (lastRecordedBallId !== null);
         lastRecordedBallId = data.last_ball_details.id;
         if (isNewBall) {
+            if (cpWagon3dActive || cpPitchMap3dActive) {
+                load3DAnalyticsOverlays();
+            }
             triggerCommentaryLog(data.last_ball_details, data.next_striker, data.bowler);
             const _runsOff = Number(data.last_ball_details.runs_off_bat || data.last_ball_details.runs || 0);
             if (data.last_ball_details.is_wicket) {
@@ -1089,7 +1108,7 @@ function updateBattingLineupList(lineup) {
             <div class="p-2 border-bottom border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
                 <div>
                     <div class="text-white fw-bold small">${p.full_name} ${outStatus}</div>
-                    <span class="small cp-muted">${runs} (${balls}b) â€¢ 4s: ${fours} â€¢ 6s: ${sixes}</span>
+                    <span class="small cp-muted">${runs} (${balls}b) • 4s: ${fours} • 6s: ${sixes}</span>
                 </div>
                 <div class="text-end">
                     <span class="small custom-stat-label d-block">SR</span>
@@ -1116,7 +1135,7 @@ function updateBowlingLineupList(lineup) {
             <div class="p-2 border-bottom border-secondary border-opacity-25 d-flex justify-content-between align-items-center">
                 <div>
                     <div class="text-white fw-bold small">${p.full_name}</div>
-                    <span class="small cp-muted">${overs} ov â€¢ ${maidens}M â€¢ ${runs}R</span>
+                    <span class="small cp-muted">${overs} ov • ${maidens}M • ${runs}R</span>
                 </div>
                 <div class="text-end">
                     <strong class="neon-cyan-text small">${wickets}W</strong>
@@ -1363,10 +1382,54 @@ function closeInspector() {
     document.getElementById('playerInspector').style.display = 'none';
 }
 
-function replayLastBall() {
+function replayLastBall(forceSlowMo = null) {
     if (!field3d) return;
     const ball = latestData?.last_ball_details || { id: Date.now(), runs: 4, extra_type: 'none', total_runs: 4, is_wicket: false, wicket_type: 'none' };
-    field3d.triggerLiveBallSequence(ball);
+    field3d.triggerLiveBallSequence(ball, forceSlowMo !== null ? { slowMo: forceSlowMo } : {});
+}
+
+let cpSlowMoActive = false;
+function toggleSlowMo(btn) {
+    cpSlowMoActive = !cpSlowMoActive;
+    if (btn) {
+        btn.classList.toggle('active', cpSlowMoActive);
+        btn.classList.toggle('btn-warning', cpSlowMoActive);
+        btn.classList.toggle('btn-outline-warning', !cpSlowMoActive);
+        btn.innerHTML = cpSlowMoActive
+            ? '<i class="fas fa-gauge-simple-low me-1"></i>Slow-Mo ON (0.35×)'
+            : '<i class="fas fa-gauge-simple-low me-1"></i>Slow-Mo';
+    }
+    if (field3d) field3d.setSlowMotion(cpSlowMoActive);
+}
+
+let cpWagon3dActive = false;
+function toggleWagon3D(btn) {
+    if (!field3d) return;
+    cpWagon3dActive = !cpWagon3dActive;
+    if (btn) btn.classList.toggle('active', cpWagon3dActive);
+    if (cpWagon3dActive && !isDemoMode) load3DAnalyticsOverlays();
+    field3d.setWagon3DVisible(cpWagon3dActive);
+}
+
+let cpPitchMap3dActive = false;
+function togglePitchMap3D(btn) {
+    if (!field3d) return;
+    cpPitchMap3dActive = !cpPitchMap3dActive;
+    if (btn) btn.classList.toggle('active', cpPitchMap3dActive);
+    if (cpPitchMap3dActive && !isDemoMode) load3DAnalyticsOverlays();
+    field3d.setPitchMap3DVisible(cpPitchMap3dActive);
+}
+
+function load3DAnalyticsOverlays() {
+    if (isDemoMode || !matchId || !field3d) return;
+    fetch(`${apiWagonWheelUrl}?match_id=${matchId}&innings=${innings}`)
+        .then(r => r.json())
+        .then(res => {
+            if (res && res.ok && Array.isArray(res.balls) && field3d) {
+                field3d.setAnalyticsOverlays(res.balls);
+            }
+        })
+        .catch(() => {});
 }
 
 let cpReelRunning = false;
@@ -1432,12 +1495,17 @@ function previewShot(runs, isWicket, extraType = 'none') {
             display: disp,
             runs: totalRuns,
             is_wicket: isWicket,
+            shot_angle: Math.floor(Math.random() * 360),
+            shot_distance: runs >= 6 ? 96 : (runs === 4 ? 90 : (runs >= 2 ? 52 : (runs === 1 ? 30 : 0))),
+            pitch_x: 32 + Math.floor(Math.random() * 36),
+            pitch_y: 42 + Math.floor(Math.random() * 42),
             strike: demoState.next_striker.name,
             bowler: demoState.bowler.name
         });
         demoState.last_ball_details = simBall;
         field3d.lastBallId = simBall.id;
         applyMatchData(demoState);
+        if (field3d) field3d.setAnalyticsOverlays(demoState.last_six_balls);
         triggerCommentaryLog(simBall, demoState.next_striker, demoState.bowler);
     }
 }
@@ -1512,7 +1580,7 @@ function drawGroundRadar(presetName) {
         radarHits.push({ id, px, py });
     };
 
-    plotDot('striker', 0, 9.2, '#ffb703', 'â˜…');
+    plotDot('striker', 0, 9.2, '#ffb703', '★');
     plotDot('nonStriker', -1.2, -9.2, '#ffb703', 'NS');
     Object.keys(preset).forEach(k => {
         const p = preset[k];

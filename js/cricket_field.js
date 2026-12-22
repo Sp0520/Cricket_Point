@@ -73,6 +73,18 @@ class CricketField3D {
         // Parent group for rotating entire field on over completion
         this.fieldGroup = null;
 
+        // Upgraded 3D Broadcast & Hawk-Eye overlay state
+        this.slowMoEnabled = false;
+        this.ballLight = null;
+        this.ballCorona = null;
+        this.stumpLedStrips = [];
+        this.wagon3dGroup = null;
+        this.wagon3dVisible = false;
+        this.pitchMap3dGroup = null;
+        this.pitchMap3dVisible = false;
+        this.recentAnalyticsBalls = [];
+        this._followLook = new THREE.Vector3(0, 1.5, 4);
+
         // Colors
         this.colors = {
             grassLight: 0x1d5e28,
@@ -747,6 +759,18 @@ class CricketField3D {
                 const stump = new THREE.Mesh(stumpGeom, wicketMat.clone());
                 stump.position.set(x, stumpHeight / 2, 0);
                 stump.castShadow = true;
+                if (key === 'striker') {
+                    // Zing LED glow strip down the front face of each striker stump
+                    const ledMat = new THREE.MeshBasicMaterial({
+                        color: 0xf59e0b,
+                        transparent: true,
+                        opacity: 0.25
+                    });
+                    const led = new THREE.Mesh(new THREE.BoxGeometry(0.016, stumpHeight * 0.88, 0.016), ledMat);
+                    led.position.set(0, 0, stumpRadius + 0.002);
+                    stump.add(led);
+                    this.stumpLedStrips.push(led);
+                }
                 group.add(stump);
                 this.stumps[key].push(stump);
             });
@@ -1351,6 +1375,35 @@ class CricketField3D {
         this.ball = new THREE.Mesh(ballGeom, ballMat);
         this.ball.position.set(0, -5, 0);
         this.ball.castShadow = true;
+
+        // Soft additive broadcast corona glow around the ball in flight
+        const cCanvas = document.createElement('canvas');
+        cCanvas.width = 128;
+        cCanvas.height = 128;
+        const cCtx = cCanvas.getContext('2d');
+        const cGrad = cCtx.createRadialGradient(64, 64, 4, 64, 64, 62);
+        cGrad.addColorStop(0, 'rgba(255,255,255,0.95)');
+        cGrad.addColorStop(0.28, 'rgba(56,189,248,0.55)');
+        cGrad.addColorStop(0.6, 'rgba(21,209,122,0.18)');
+        cGrad.addColorStop(1, 'rgba(0,0,0,0)');
+        cCtx.fillStyle = cGrad;
+        cCtx.fillRect(0, 0, 128, 128);
+
+        this.ballCorona = new THREE.Sprite(new THREE.SpriteMaterial({
+            map: new THREE.CanvasTexture(cCanvas),
+            transparent: true,
+            depthWrite: false,
+            blending: THREE.AdditiveBlending,
+            opacity: 0.85
+        }));
+        this.ballCorona.scale.set(1.25, 1.25, 1);
+        this.ball.add(this.ballCorona);
+
+        if (!this.options.isMini) {
+            this.ballLight = new THREE.PointLight(0xffffff, 1.1, 14, 2);
+            this.ball.add(this.ballLight);
+        }
+
         this.fieldGroup.add(this.ball);
     }
 
@@ -1979,8 +2032,11 @@ class CricketField3D {
         if (!this.camera) return;
         this.currentCameraView = view;
 
-        if (view === 'drone') {
+        if (view === 'drone' || view === 'follow') {
             if (this.controls) this.controls.enabled = false;
+            if (view === 'follow') {
+                this._followLook.set(0, 1.2, 6);
+            }
             return;
         }
 
@@ -2260,7 +2316,191 @@ class CricketField3D {
         };
     }
 
-    triggerLiveBallSequence(ballDetails) {
+    setSlowMotion(enabled) {
+        this.slowMoEnabled = !!enabled;
+        if (this.activeBallTimeline) {
+            this.activeBallTimeline.timeScale(this.slowMoEnabled ? 0.35 : 1);
+        }
+    }
+
+    setAnalyticsOverlays(balls) {
+        if (!Array.isArray(balls)) return;
+        this.recentAnalyticsBalls = balls.slice(-36);
+        if (this.wagon3dVisible) this.rebuildWagon3D();
+        if (this.pitchMap3dVisible) this.rebuildPitchMap3D();
+    }
+
+    setWagon3DVisible(visible) {
+        this.wagon3dVisible = !!visible;
+        if (this.wagon3dVisible) {
+            this.rebuildWagon3D();
+        } else if (this.wagon3dGroup) {
+            this.wagon3dGroup.visible = false;
+        }
+    }
+
+    setPitchMap3DVisible(visible) {
+        this.pitchMap3dVisible = !!visible;
+        if (this.pitchMap3dVisible) {
+            this.rebuildPitchMap3D();
+        } else if (this.pitchMap3dGroup) {
+            this.pitchMap3dGroup.visible = false;
+        }
+    }
+
+    _disposeGroup(group) {
+        if (!group) return;
+        while (group.children.length > 0) {
+            const child = group.children.pop();
+            if (child.geometry) child.geometry.dispose();
+            if (child.material) {
+                if (Array.isArray(child.material)) child.material.forEach(m => m.dispose());
+                else child.material.dispose();
+            }
+        }
+    }
+
+    rebuildWagon3D() {
+        if (!this.fieldGroup) return;
+        if (!this.wagon3dGroup) {
+            this.wagon3dGroup = new THREE.Group();
+            this.fieldGroup.add(this.wagon3dGroup);
+        }
+        this._disposeGroup(this.wagon3dGroup);
+        this.wagon3dGroup.visible = true;
+
+        // Ground distance calibration rings (30y / 50m / boundary)
+        [30, 44].forEach((r, idx) => {
+            const ringGeom = new THREE.RingGeometry(r - 0.14, r + 0.14, 64);
+            ringGeom.rotateX(-Math.PI / 2);
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: idx === 0 ? 0x38bdf8 : 0x15d17a,
+                side: THREE.DoubleSide,
+                transparent: true,
+                opacity: 0.24
+            });
+            const ring = new THREE.Mesh(ringGeom, ringMat);
+            ring.position.y = 0.04;
+            this.wagon3dGroup.add(ring);
+        });
+
+        const src = this.recentAnalyticsBalls.length ? this.recentAnalyticsBalls : (this.latestMatchData?.last_six_balls || []);
+        src.forEach((b, idx) => {
+            const runs = Number(b.runs_off_bat ?? b.runs ?? 0);
+            const isWkt = !!b.is_wicket;
+            if (!isWkt && runs <= 0) return;
+
+            let angle;
+            let dist;
+            if (b.shot_angle !== null && b.shot_angle !== undefined && b.shot_angle !== '' &&
+                b.shot_distance !== null && b.shot_distance !== undefined && b.shot_distance !== '') {
+                angle = ((Number(b.shot_angle) - 90) * Math.PI) / 180;
+                const pct = Math.min(100, Math.max(14, Number(b.shot_distance)));
+                dist = (pct / 100) * (runs >= 6 ? 68 : 54);
+            } else {
+                // Spread deterministically across field when coords aren't stored yet
+                angle = ((idx * 137.5) % 360) * Math.PI / 180;
+                dist = runs >= 6 ? 66 : (runs === 4 ? 54 : (runs === 3 ? 42 : (runs === 2 ? 28 : 18)));
+            }
+
+            const ex = Math.cos(angle) * dist;
+            const ez = Math.sin(angle) * dist;
+            const color = isWkt ? 0xef4444 : (runs >= 6 ? 0xec4899 : (runs === 4 ? 0xfacc15 : 0x38bdf8));
+            const apex = runs >= 6 ? 21 : (runs === 4 ? 3.4 : 2.6);
+
+            const curve = new THREE.QuadraticBezierCurve3(
+                new THREE.Vector3(0, 0.75, 9.2),
+                new THREE.Vector3(ex * 0.5, apex, 9.2 + (ez - 9.2) * 0.5),
+                new THREE.Vector3(ex, runs >= 6 ? 4.5 : 0.25, ez)
+            );
+            const tubeGeom = new THREE.TubeGeometry(curve, 28, runs >= 6 ? 0.16 : 0.1, 6, false);
+            const tubeMat = new THREE.MeshBasicMaterial({
+                color,
+                transparent: true,
+                opacity: 0.58,
+                blending: THREE.AdditiveBlending,
+                depthWrite: false
+            });
+            this.wagon3dGroup.add(new THREE.Mesh(tubeGeom, tubeMat));
+
+            // Glowing landing node on turf
+            const dot = new THREE.Mesh(
+                new THREE.SphereGeometry(runs >= 4 ? 0.55 : 0.34, 10, 10),
+                new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 })
+            );
+            dot.position.set(ex, runs >= 6 ? 4.5 : 0.35, ez);
+            this.wagon3dGroup.add(dot);
+        });
+    }
+
+    rebuildPitchMap3D() {
+        if (!this.fieldGroup) return;
+        if (!this.pitchMap3dGroup) {
+            this.pitchMap3dGroup = new THREE.Group();
+            this.fieldGroup.add(this.pitchMap3dGroup);
+        }
+        this._disposeGroup(this.pitchMap3dGroup);
+        this.pitchMap3dGroup.visible = true;
+
+        // Subtle pitch length zone bands (Yorker, Full, Good, Short)
+        const zones = [
+            { z: 7.4, len: 2.8, color: 0x15d17a },
+            { z: 4.1, len: 3.6, color: 0x38bdf8 },
+            { z: 0.0, len: 4.4, color: 0xfacc15 },
+            { z: -4.4, len: 4.2, color: 0xf97316 }
+        ];
+        zones.forEach(zone => {
+            const zGeom = new THREE.PlaneGeometry(3.0, zone.len);
+            zGeom.rotateX(-Math.PI / 2);
+            const zMat = new THREE.MeshBasicMaterial({
+                color: zone.color,
+                transparent: true,
+                opacity: 0.14,
+                depthWrite: false
+            });
+            const m = new THREE.Mesh(zGeom, zMat);
+            m.position.set(0, 0.045, zone.z);
+            this.pitchMap3dGroup.add(m);
+        });
+
+        const src = this.recentAnalyticsBalls.length ? this.recentAnalyticsBalls : (this.latestMatchData?.last_six_balls || []);
+        src.forEach((b, idx) => {
+            const runs = Number(b.runs_off_bat ?? b.runs ?? 0);
+            const isWkt = !!b.is_wicket;
+            let bx = 0;
+            let bz = 2.4;
+            if (b.pitch_x !== null && b.pitch_x !== undefined && b.pitch_x !== '' &&
+                b.pitch_y !== null && b.pitch_y !== undefined && b.pitch_y !== '') {
+                const px = Math.min(100, Math.max(0, Number(b.pitch_x)));
+                const py = Math.min(100, Math.max(0, Number(b.pitch_y)));
+                bx = ((px - 50) / 50) * 1.3;
+                bz = -6.5 + (py / 100) * 15.0;
+            } else {
+                bx = Math.sin(idx * 2.1) * 0.9;
+                bz = -3.5 + ((idx * 1.9) % 11.5);
+            }
+            const color = isWkt ? 0xef4444 : (runs >= 6 ? 0xec4899 : (runs === 4 ? 0xfacc15 : (runs > 0 ? 0x38bdf8 : 0x94a3b8)));
+            const marker = new THREE.Mesh(
+                new THREE.CylinderGeometry(isWkt ? 0.24 : 0.18, isWkt ? 0.24 : 0.18, 0.07, 16),
+                new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.92 })
+            );
+            marker.position.set(bx, 0.08, bz);
+            this.pitchMap3dGroup.add(marker);
+
+            if (isWkt || runs >= 4) {
+                const ringGeom = new THREE.RingGeometry(0.24, 0.34, 20);
+                ringGeom.rotateX(-Math.PI / 2);
+                const ring = new THREE.Mesh(
+                    ringGeom,
+                    new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.72 })
+                );
+                ring.position.set(bx, 0.09, bz);
+                this.pitchMap3dGroup.add(ring);
+            }
+        });
+    }
+
+    triggerLiveBallSequence(ballDetails, options = {}) {
         if (!ballDetails) return;
         this.resetActionActors();
         this.isAnimating = true;
@@ -2287,6 +2527,8 @@ class CricketField3D {
                 this.activeBallTimeline = null;
             }
         });
+        const useSlowMo = options.slowMo !== undefined ? !!options.slowMo : this.slowMoEnabled;
+        tl.timeScale(useSlowMo ? 0.35 : 1);
         this.activeBallTimeline = tl;
 
         // 1. Bowler Run-Up with animated stride
@@ -2458,16 +2700,17 @@ class CricketField3D {
                     this.ball.position.copy(pt);
                 },
                 onComplete: () => {
+                    const shotDistM = Math.max(66, Math.round(Math.hypot(finalX, finalZ - 9.2) * 1.18));
                     const headline = extraType === 'no_ball'
                         ? `NO BALL + SIX! (+${totalBallRuns})`
-                        : (runs > 6 ? `${runs} RUNS!` : 'SIX!');
+                        : (runs > 6 ? `${runs} RUNS!` : `SIX! ${shotDistM}m`);
                     const subline = extraType === 'no_ball'
-                        ? `FREE HIT NEXT BALL • +${totalBallRuns} RUNS`
-                        : 'MAXIMUM 6 RUNS • INTO THE STANDS';
+                        ? `FREE HIT NEXT BALL • +${totalBallRuns} RUNS • ${shotDistM}m`
+                        : `MAXIMUM 6 RUNS • ${shotDistM}m INTO THE STANDS`;
 
                     this.triggerBanner(headline, '#ec4899', subline);
-                    this.triggerLedAlert('#ec4899', `MAXIMUM SIX!  •  +${totalBallRuns} RUNS  •  IN THE CROWD  •  `);
-                    this.spawn3DScoreSprite(`+${totalBallRuns}`, '#ec4899', 0, 3.2, 8);
+                    this.triggerLedAlert('#ec4899', `MAXIMUM SIX!  •  ${shotDistM}m  •  +${totalBallRuns} RUNS  •  `);
+                    this.spawn3DScoreSprite(`+${totalBallRuns} (${shotDistM}m)`, '#ec4899', 0, 3.2, 8);
                     this.triggerCelebrationFX(finalX * 0.85, 8, finalZ * 0.85, 0xec4899);
                     this.triggerCelebrationFX(0, 18, -58, 0xffb703);
                     this.addWagonLine(finalX * 0.85, finalZ * 0.85, 0xec4899);
@@ -2510,10 +2753,11 @@ class CricketField3D {
                 duration: 0.55,
                 ease: 'power1.out',
                 onComplete: () => {
-                    const headline = extraType === 'no_ball' ? `NB + FOUR! (+${totalBallRuns})` : 'FOUR!';
+                    const shotDistM = Math.max(52, Math.round(Math.hypot(finalX, finalZ - 9.2) * 1.08));
+                    const headline = extraType === 'no_ball' ? `NB + FOUR! (+${totalBallRuns})` : `FOUR! ${shotDistM}m`;
                     const subline = extraType === 'no_ball'
                         ? `BOUNDARY + NO BALL • FREE HIT NEXT`
-                        : 'CRACKING BOUNDARY • 4 RUNS';
+                        : `CRACKING BOUNDARY • ${shotDistM}m • 4 RUNS`;
                     this.triggerBanner(headline, '#ffb703', subline);
                     this.triggerLedAlert('#ffb703', `BOUNDARY FOUR!  •  +${totalBallRuns} RUNS  •  CRICKET POINTS  •  `);
                     this.spawn3DScoreSprite(`+${totalBallRuns}`, '#ffb703', 0, 2.8, 8);
@@ -2637,6 +2881,8 @@ class CricketField3D {
         if (this.wagonLines.length > 10) {
             const oldest = this.wagonLines.shift();
             this.fieldGroup.remove(oldest);
+            if (oldest.geometry) oldest.geometry.dispose();
+            if (oldest.material) oldest.material.dispose();
         }
         const pts = [
             new THREE.Vector3(0, 0.06, 9.2),
@@ -2666,29 +2912,53 @@ class CricketField3D {
     }
 
     drawTrajectoryLine(curve, runs = 0, isWicket = false) {
-        if (this.ballTrail) this.fieldGroup.remove(this.ballTrail);
+        if (this.ballTrail) {
+            this.fieldGroup.remove(this.ballTrail);
+            this._disposeGroup(this.ballTrail);
+            this.ballTrail = null;
+        }
 
-        const color = isWicket ? 0xef4444 : (runs === 6 ? 0xec4899 : (runs === 4 ? 0xffb703 : 0x00d4ff));
-        const points = curve.getPoints(48);
-        const geom = new THREE.BufferGeometry().setFromPoints(points);
-        const mat = new THREE.LineBasicMaterial({
+        const color = isWicket ? 0xef4444 : (runs >= 6 ? 0xec4899 : (runs === 4 ? 0xffb703 : 0x38bdf8));
+        const trailGroup = new THREE.Group();
+
+        // Outer glowing Hawk-Eye broadcast ribbon
+        const outerGeom = new THREE.TubeGeometry(curve, 52, runs >= 6 ? 0.24 : (runs === 4 ? 0.19 : 0.14), 8, false);
+        const outerMat = new THREE.MeshBasicMaterial({
             color,
             transparent: true,
-            opacity: 0.95
+            opacity: 0.55,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
         });
+        trailGroup.add(new THREE.Mesh(outerGeom, outerMat));
 
-        this.ballTrail = new THREE.Line(geom, mat);
-        this.fieldGroup.add(this.ballTrail);
+        // Inner bright white-hot tracer core
+        const coreGeom = new THREE.TubeGeometry(curve, 52, runs >= 6 ? 0.08 : 0.055, 6, false);
+        const coreMat = new THREE.MeshBasicMaterial({
+            color: 0xffffff,
+            transparent: true,
+            opacity: 0.92,
+            depthWrite: false
+        });
+        trailGroup.add(new THREE.Mesh(coreGeom, coreMat));
 
-        gsap.to(mat, {
+        this.ballTrail = trailGroup;
+        this.fieldGroup.add(trailGroup);
+
+        // Tint ball corona & point light to match shot energy
+        if (this.ballLight) this.ballLight.color.setHex(color);
+
+        gsap.to([outerMat, coreMat], {
             opacity: 0,
-            duration: 1.2,
-            delay: 2.2,
+            duration: 1.35,
+            delay: 2.35,
             onComplete: () => {
-                if (this.ballTrail) {
-                    this.fieldGroup.remove(this.ballTrail);
+                if (this.ballTrail === trailGroup) {
+                    this.fieldGroup.remove(trailGroup);
+                    this._disposeGroup(trailGroup);
                     this.ballTrail = null;
                 }
+                if (this.ballLight) this.ballLight.color.setHex(0xffffff);
             }
         });
     }
@@ -2786,6 +3056,14 @@ class CricketField3D {
             });
         });
 
+        // Ignite Zing Stump LEDs bright crimson
+        this.stumpLedStrips.forEach(led => {
+            if (led.material) {
+                led.material.color.setHex(0xff2a4a);
+                led.material.opacity = 1.0;
+            }
+        });
+
         this.bails.striker.forEach(bail => {
             if (bail.material && bail.material.emissive) {
                 bail.material.emissive.setHex(0xef4444);
@@ -2811,6 +3089,13 @@ class CricketField3D {
         this.stumps.striker.forEach((stump, idx) => {
             stump.position.set([-0.15, 0, 0.15][idx], 0.41, 0);
             stump.rotation.set(0, 0, 0);
+        });
+
+        this.stumpLedStrips.forEach(led => {
+            if (led.material) {
+                led.material.color.setHex(0xf59e0b);
+                led.material.opacity = 0.25;
+            }
         });
 
         this.bails.striker.forEach((bail, idx) => {
@@ -3009,7 +3294,7 @@ class CricketField3D {
         this._rafId = requestAnimationFrame(this.animate.bind(this));
         const t = this.clock.getElapsedTime();
 
-        // Drone camera gentle orbit
+        // Drone orbit & cinematic Follow-Ball Action Cam
         if (this.currentCameraView === 'drone' && this.camera) {
             this.droneAngle += 0.0028;
             const radius = 64;
@@ -3019,6 +3304,21 @@ class CricketField3D {
                 Math.sin(this.droneAngle) * radius
             );
             this.camera.lookAt(0, 3, 0);
+        } else if (this.currentCameraView === 'follow' && this.camera && this.ball) {
+            const ballActive = this.isAnimating && this.ball.position.y > 0.05;
+            const desiredPos = ballActive
+                ? new THREE.Vector3(
+                    this.ball.position.x * 0.65 + 14,
+                    Math.max(5.5, this.ball.position.y + 7.5),
+                    this.ball.position.z * 0.55 - 19
+                )
+                : new THREE.Vector3(24, 16, -34);
+            const desiredLook = ballActive
+                ? this.ball.position.clone()
+                : new THREE.Vector3(0, 1.4, 6);
+            this.camera.position.lerp(desiredPos, 0.065);
+            this._followLook.lerp(desiredLook, 0.12);
+            this.camera.lookAt(this._followLook);
         } else if (this.controls && this.controls.enabled) {
             this.controls.update();
         }
