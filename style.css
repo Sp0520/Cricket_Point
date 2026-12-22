@@ -216,6 +216,9 @@ a .cp-card:hover{
   border: 1px solid rgba(255,255,255,.11);
   border-radius: 11px;
 }
+.form-control::placeholder{
+  color: rgba(152,182,167,.62);
+}
 .form-control:focus, .form-select:focus{
   border-color: rgba(21,209,122,.6);
   box-shadow: 0 0 0 .22rem rgba(21,209,122,.14);
@@ -223,9 +226,25 @@ a .cp-card:hover{
   color: var(--cp-text);
 }
 
-.table{ color: var(--cp-text); --bs-table-bg: transparent; --bs-table-hover-bg: rgba(21,209,122,.055); }
+.table{
+  color: var(--cp-text);
+  --bs-table-color: var(--cp-text);
+  --bs-table-color-state: var(--cp-text);
+  --bs-table-bg: transparent;
+  --bs-table-hover-bg: rgba(21,209,122,.06);
+  --bs-table-hover-color: #ffffff;
+  --bs-table-striped-color: var(--cp-text);
+  --bs-table-border-color: rgba(255,255,255,.06);
+}
+.table > :not(caption) > * > *{
+  color: inherit;
+  background-color: transparent;
+}
+.table td.cp-muted, .table th.cp-muted{
+  color: var(--cp-muted) !important;
+}
 .table thead th{
-  color: var(--cp-muted);
+  color: var(--cp-muted) !important;
   font-size: .74rem;
   font-weight: 700;
   text-transform: uppercase;
@@ -242,6 +261,27 @@ a .cp-card:hover{
 .alert{
   border-radius: 14px;
   border-width: 1px;
+}
+.alert-warning{
+  background: rgba(250,204,21,.12);
+  border-color: rgba(250,204,21,.35);
+  color: #fde68a;
+}
+.alert-warning .alert-link{ color: #fef08a; }
+.alert-success{
+  background: rgba(21,209,122,.12);
+  border-color: rgba(21,209,122,.35);
+  color: #bbf7d0;
+}
+.alert-danger{
+  background: rgba(239,68,68,.12);
+  border-color: rgba(239,68,68,.35);
+  color: #fecaca;
+}
+.alert-info{
+  background: rgba(56,189,248,.12);
+  border-color: rgba(56,189,248,.35);
+  color: #bae6fd;
 }
 
 .player-photo{
@@ -328,6 +368,24 @@ a .cp-card:hover{
     min-width: 100%;
     max-width: 100%;
     position: static;
+  }
+}
+
+.cp-install-banner{
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 1040;
+  max-width: 340px;
+  width: 92%;
+}
+@media (min-width: 992px){
+  .cp-install-banner{
+    bottom: 20px;
+    left: auto;
+    right: 20px;
+    transform: none;
+    max-width: 320px;
   }
 }
 

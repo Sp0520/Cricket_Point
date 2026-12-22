@@ -6,7 +6,7 @@ $cpCurrentPage = basename((string)($_SERVER['PHP_SELF'] ?? 'index.php'));
     </main>
 
     <!-- PWA Install Prompt Toast -->
-    <div id="cpInstallBanner" class="position-fixed d-none" style="bottom:74px;left:50%;transform:translateX(-50%);z-index:1040;max-width:340px;width:92%;">
+    <div id="cpInstallBanner" class="position-fixed d-none cp-install-banner">
       <div class="cp-card p-2 px-3 d-flex align-items-center justify-content-between gap-2 border border-success shadow-lg">
         <div class="small">
           <strong class="text-success">Install App</strong>
