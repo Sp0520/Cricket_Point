@@ -103,6 +103,19 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
     .event-four { background: linear-gradient(90deg, #1d4ed8, #38bdf8); }
     .event-six { background: linear-gradient(90deg, #15803d, #22c55e); }
     .event-wicket { background: linear-gradient(90deg, #b91c1c, #ef4444); }
+    .event-freehit { background: linear-gradient(90deg, #b45309, #f59e0b); color: #111827; }
+    .fh-pill {
+      display: none;
+      margin-left: 8px;
+      padding: 2px 10px;
+      border-radius: 999px;
+      background: #facc15;
+      color: #111827;
+      font-size: 10px;
+      font-weight: 900;
+      letter-spacing: 0.08em;
+      vertical-align: middle;
+    }
   </style>
 </head>
 <body>
@@ -111,7 +124,7 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
   <div class="overlay-wrap">
     <div class="scorebug">
       <div class="sb-team">
-        <div class="sb-team-name" id="ovTeam"><?= h($match ? (string)($match['batting_team_name'] ?? 'TEAM') : 'TEAM') ?></div>
+        <div class="sb-team-name"><span id="ovTeam"><?= h($match ? (string)($match['batting_team_name'] ?? 'TEAM') : 'TEAM') ?></span><span class="fh-pill" id="ovFreeHit">FREE HIT</span></div>
         <div class="sb-score" id="ovScore">0/0</div>
         <div class="sb-overs" id="ovOvers">OV 0.0 · CRR 0.00</div>
       </div>
@@ -162,10 +175,12 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
       if (!d || d.error || d.setup_complete === false) return;
       const sc = d.score || {};
       document.getElementById('ovTeam').textContent = (d.batting_team && d.batting_team.name) ? d.batting_team.name : 'TEAM';
-      document.getElementById('ovScore').textContent = `${sc.runs ?? 0}/${sc.wickets ?? 0}`;
+      document.getElementById('ovScore').textContent = `${sc.total_runs ?? sc.runs ?? 0}/${sc.wickets ?? 0}`;
       document.getElementById('ovOvers').textContent = `OV ${sc.overs ?? '0.0'} · CRR ${Number(sc.run_rate ?? 0).toFixed(2)}`;
+      const isFH = Boolean(d.is_free_hit) || (d.last_ball_details && d.last_ball_details.extra_type === 'no_ball');
+      document.getElementById('ovFreeHit').style.display = isFH ? 'inline-block' : 'none';
 
-      const st = d.striker || {};
+      const st = d.next_striker || d.striker || {};
       const ns = d.non_striker || {};
       const bw = d.bowler || {};
       document.getElementById('ovStriker').textContent = (st.name || '—') + ' *';
@@ -176,8 +191,11 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
       document.getElementById('ovBowlerFig').textContent = `${bw.wickets ?? 0}-${bw.runs_conceded ?? 0} (${bw.overs ?? '0.0'})`;
 
       const targetEl = document.getElementById('ovTarget');
-      if (d.target && d.runs_needed !== null && d.runs_needed !== undefined) {
-        targetEl.textContent = `Target ${d.target} · Need ${d.runs_needed} (RRR ${Number(d.rrr ?? 0).toFixed(2)})`;
+      const tgt = sc.target ?? d.target;
+      const needed = sc.runs_needed ?? d.runs_needed;
+      const rrr = sc.required_run_rate ?? d.rrr ?? 0;
+      if (tgt && needed !== null && needed !== undefined) {
+        targetEl.textContent = `Target ${tgt} · Need ${needed} (RRR ${Number(rrr).toFixed(2)})`;
       } else {
         targetEl.textContent = d.match_name || '';
       }
@@ -189,7 +207,7 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
         const span = document.createElement('span');
         const disp = String(b.display ?? b.runs ?? '0');
         let cls = 'b-dot';
-        if (b.is_wicket || disp === 'W') cls += ' b-w';
+        if (b.is_wicket || disp === 'W' || disp.startsWith('W ')) cls += ' b-w';
         else if (disp === '4') cls += ' b-4';
         else if (disp === '6') cls += ' b-6';
         else if (disp.toLowerCase().includes('wd') || disp.toLowerCase().includes('nb')) cls += ' b-ex';
@@ -200,11 +218,17 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
 
       if (balls.length) {
         const latest = balls[balls.length - 1];
-        const sig = JSON.stringify([sc.runs, sc.wickets, sc.overs, latest.display, latest.is_wicket]);
+        const sig = JSON.stringify([sc.total_runs ?? sc.runs, sc.wickets, sc.overs, latest.display, latest.is_wicket, isFH]);
         if (lastBallSignature && sig !== lastBallSignature) {
           const disp = String(latest.display ?? '');
-          if (latest.is_wicket || disp === 'W') triggerBanner('WICKET!', 'event-wicket');
-          else if (disp === '6') triggerBanner('SIX!', 'event-six');
+          if (latest.is_wicket || disp === 'W' || disp.startsWith('W ')) {
+            const wt = (d.last_ball_details && d.last_ball_details.wicket_type)
+              ? String(d.last_ball_details.wicket_type).replace('_', ' ').toUpperCase()
+              : 'WICKET';
+            triggerBanner(`OUT! ${wt}`, 'event-wicket');
+          } else if (isFH) {
+            triggerBanner('FREE HIT!', 'event-freehit');
+          } else if (disp === '6') triggerBanner('SIX!', 'event-six');
           else if (disp === '4') triggerBanner('FOUR!', 'event-four');
         }
         lastBallSignature = sig;
@@ -220,14 +244,19 @@ $match = $matchId > 0 ? get_match_details($matchId) : null;
     }
 
     pullState();
+    let pollTimer = null;
     if (window.EventSource && matchId > 0) {
       const es = new EventSource(`api/match_stream.php?match_id=${matchId}&innings=${innings}`);
+      es.addEventListener('open', () => {
+        if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      });
       es.addEventListener('update', () => pullState());
       es.onerror = () => {
-        // Fallback polling continues quietly while EventSource reconnects
+        if (!pollTimer) pollTimer = setInterval(pullState, 8000);
       };
+    } else if (matchId > 0) {
+      pollTimer = setInterval(pullState, 8000);
     }
-    setInterval(pullState, 5000);
   </script>
 </body>
 </html>

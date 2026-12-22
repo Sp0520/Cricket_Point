@@ -930,38 +930,66 @@ function toggleStadiumSfx(btn) {
 function playStadiumTone(kind) {
     if (!cpSfxEnabled || !cpAudioCtx) return;
     try {
-        const osc = cpAudioCtx.createOscillator();
-        const gain = cpAudioCtx.createGain();
-        osc.connect(gain);
-        gain.connect(cpAudioCtx.destination);
+        if (cpAudioCtx.state === 'suspended') cpAudioCtx.resume();
         const now = cpAudioCtx.currentTime;
+        // Synthesized white-noise burst for bat crack / crowd roar / stump clatter
+        const noiseBurst = (dur, filterFreq, q, vol, attack = 0.005) => {
+            const bufSize = Math.floor(cpAudioCtx.sampleRate * dur);
+            const buf = cpAudioCtx.createBuffer(1, bufSize, cpAudioCtx.sampleRate);
+            const data = buf.getChannelData(0);
+            for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+            const src = cpAudioCtx.createBufferSource();
+            src.buffer = buf;
+            const flt = cpAudioCtx.createBiquadFilter();
+            flt.type = 'bandpass'; flt.frequency.value = filterFreq; flt.Q.value = q;
+            const g = cpAudioCtx.createGain();
+            g.gain.setValueAtTime(0.001, now);
+            g.gain.linearRampToValueAtTime(vol, now + attack);
+            g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+            src.connect(flt); flt.connect(g); g.connect(cpAudioCtx.destination);
+            src.start(now); src.stop(now + dur);
+        };
         if (kind === 'wicket') {
+            // Wooden stump clatter + dramatic drop tone
+            noiseBurst(0.18, 1450, 2.2, 0.24, 0.002);
+            const osc = cpAudioCtx.createOscillator();
+            const g = cpAudioCtx.createGain();
             osc.type = 'sawtooth';
-            osc.frequency.setValueAtTime(220, now);
-            osc.frequency.exponentialRampToValueAtTime(80, now + 0.45);
-            gain.gain.setValueAtTime(0.18, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
-            osc.start(now); osc.stop(now + 0.5);
+            osc.frequency.setValueAtTime(240, now);
+            osc.frequency.exponentialRampToValueAtTime(75, now + 0.48);
+            g.gain.setValueAtTime(0.16, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.52);
+            osc.connect(g); g.connect(cpAudioCtx.destination);
+            osc.start(now); osc.stop(now + 0.52);
         } else if (kind === 'six') {
-            osc.type = 'triangle';
-            osc.frequency.setValueAtTime(523, now);
-            osc.frequency.exponentialRampToValueAtTime(880, now + 0.25);
-            gain.gain.setValueAtTime(0.15, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
-            osc.start(now); osc.stop(now + 0.4);
+            // Bat crack + stadium crowd roar + celebration chime
+            noiseBurst(0.09, 1800, 1.8, 0.22, 0.001);
+            noiseBurst(1.15, 780, 0.65, 0.16, 0.18);
+            [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+                const osc = cpAudioCtx.createOscillator();
+                const g = cpAudioCtx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(freq, now + i * 0.06);
+                g.gain.setValueAtTime(0.09, now + i * 0.06);
+                g.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.35);
+                osc.connect(g); g.connect(cpAudioCtx.destination);
+                osc.start(now + i * 0.06); osc.stop(now + i * 0.06 + 0.36);
+            });
         } else if (kind === 'four') {
-            osc.type = 'sine';
+            // Crisp bat crack + applause swell
+            noiseBurst(0.08, 1750, 2.0, 0.18, 0.001);
+            noiseBurst(0.75, 920, 0.8, 0.11, 0.1);
+            const osc = cpAudioCtx.createOscillator();
+            const g = cpAudioCtx.createGain();
+            osc.type = 'triangle';
             osc.frequency.setValueAtTime(440, now);
-            osc.frequency.exponentialRampToValueAtTime(660, now + 0.2);
-            gain.gain.setValueAtTime(0.12, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
-            osc.start(now); osc.stop(now + 0.3);
+            osc.frequency.exponentialRampToValueAtTime(660, now + 0.22);
+            g.gain.setValueAtTime(0.11, now);
+            g.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+            osc.connect(g); g.connect(cpAudioCtx.destination);
+            osc.start(now); osc.stop(now + 0.32);
         } else {
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(620, now);
-            gain.gain.setValueAtTime(0.05, now);
-            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
-            osc.start(now); osc.stop(now + 0.08);
+            noiseBurst(0.04, 1500, 2.5, 0.08, 0.001);
         }
     } catch (e) {}
 }
@@ -1257,7 +1285,9 @@ function triggerCommentaryLog(ball, striker, bowler) {
 
     if (ball.is_wicket) {
         category = 'wicket';
-        text = commentaries.wicket[Math.floor(Math.random() * commentaries.wicket.length)];
+        const wPretty = { caught: 'CAUGHT OUT', run_out: 'RUN OUT', stumped: 'STUMPED', lbw: 'LBW', bowled: 'BOWLED', hit_wicket: 'HIT WICKET' }[ball.wicket_type] || 'OUT';
+        text = `${wPretty}! ` + commentaries.wicket[Math.floor(Math.random() * commentaries.wicket.length)];
+        if (window.CPFanBar) CPFanBar.speak(`${sName} is ${wPretty.toLowerCase()} off ${bName}!`);
     } else if (ball.extra_type === 'wide') {
         text = commentaries.wide[Math.floor(Math.random() * commentaries.wide.length)];
     } else if (ball.extra_type === 'no_ball') {
@@ -1955,7 +1985,7 @@ function setupRadarClick() {
         const bf = document.getElementById('hudBowlerFigures'); if (bf) bf.textContent = `${bSt.wickets || 0}W • ${Math.floor(bb / 6)}.${bb % 6} ov`;
     }
 
-    async function saveAndRefresh(ballDetails) {
+    async function saveAndRefresh(ballDetails, isUndo = false) {
         syncDropdowns();
         applyOptimisticHud();
         if (ballDetails) {
@@ -1968,6 +1998,7 @@ function setupRadarClick() {
             const fd = new FormData();
             fd.append('action', 'save_score');
             fd.append('ajax', '1');
+            if (isUndo) fd.append('is_undo', '1');
             fd.append('match_id', String(matchId));
             fd.append('csrf_token', csrfToken);
             fd.append('gully_json', JSON.stringify(gState));
@@ -2109,6 +2140,18 @@ function setupRadarClick() {
             else if (pWktType === 'stumped') fs.stumpings += 1;
         }
         if (!gState.out_player_ids.includes(targetOut)) gState.out_player_ids.push(targetOut);
+        if (!gState.dismissals || typeof gState.dismissals !== 'object' || Array.isArray(gState.dismissals)) gState.dismissals = {};
+        const bwName = playerMap[String(gState.bowler_id)] || 'Bowler';
+        const fNameTxt = fid > 0 ? (playerMap[String(fid)] || '') : '';
+        const dismTxt = {
+            caught: fNameTxt ? `c ${fNameTxt} b ${bwName}` : `c & b ${bwName}`,
+            run_out: fNameTxt ? `run out (${fNameTxt})` : 'run out',
+            stumped: fNameTxt ? `st ${fNameTxt} b ${bwName}` : `st b ${bwName}`,
+            lbw: `lbw b ${bwName}`,
+            bowled: `b ${bwName}`,
+            hit_wicket: `hit wicket b ${bwName}`
+        }[pWktType] || 'out';
+        gState.dismissals[String(targetOut)] = dismTxt;
         gState.wickets += 1; gState.balls += 1; gState.is_free_hit = false;
         const shortTag = { caught: 'W (C)', run_out: 'W (RO)', stumped: 'W (St)', lbw: 'W (LBW)', bowled: 'W (B)', hit_wicket: 'W (HW)' }[pWktType] || 'W';
         pushBall(roExtra > 0 ? `${roExtra}+${shortTag}` : shortTag, 'wicket');
@@ -2187,7 +2230,21 @@ function setupRadarClick() {
         if (!hist.length) { setNotice('No ball from this session to undo — use Full Scorer for older balls.'); return; }
         gState = JSON.parse(hist.pop());
         setNotice('Last ball undone.');
-        saveAndRefresh(null);
+        saveAndRefresh(null, true);
+    });
+
+    // Keyboard shortcuts for fast scoring in 3D Live (0-6, W = wicket, U = undo)
+    document.addEventListener('keydown', (e) => {
+        const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+        if (['input', 'select', 'textarea'].includes(tag) || e.ctrlKey || e.metaKey || e.altKey) return;
+        const k = e.key.toLowerCase();
+        if (['0', '1', '2', '3', '4', '6'].includes(k)) {
+            addRun(Number(k));
+        } else if (k === 'w') {
+            document.getElementById('cp3dWicketBtn').click();
+        } else if (k === 'u') {
+            document.getElementById('cp3dUndoBtn').click();
+        }
     });
     document.getElementById('cp3dSwapBtn').addEventListener('click', () => { swapStrike(); saveAndRefresh(null); });
     sSel.addEventListener('change', () => { gState.striker_id = Number(sSel.value) || 0; setNotice(''); saveAndRefresh(null); });

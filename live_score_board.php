@@ -469,28 +469,80 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ((int)($decoded['balls'] ?? 0) >= $oversLim * 6)
             );
             $newStatus = $isMatchCompleted ? 'completed' : 'live';
+            $winnerTeamId = null;
+            $resultSummary = null;
+            if ($isMatchCompleted && $targetVal !== null) {
+                $r2 = (int)($decoded['runs'] ?? 0);
+                $w2 = (int)($decoded['wickets'] ?? 0);
+                $batId = (int)$decoded['batting_team_id'];
+                $bowlId = (int)$decoded['bowling_team_id'];
+                $teamNamesLookup = [];
+                foreach ($pdo->query('SELECT id, team_name FROM teams')->fetchAll() ?: [] as $tr) {
+                    $teamNamesLookup[(int)$tr['id']] = (string)$tr['team_name'];
+                }
+                if ($r2 >= $targetVal) {
+                    $winnerTeamId = $batId;
+                    $wktsLeft = max(1, $wicketsLim - $w2);
+                    $resultSummary = ($teamNamesLookup[$batId] ?? 'Team') . " won by {$wktsLeft} wicket(s)";
+                } elseif ($r2 === $targetVal - 1) {
+                    $winnerTeamId = null;
+                    $resultSummary = "Match Tied ({$r2}-{$r2})";
+                } else {
+                    $winnerTeamId = $bowlId;
+                    $margin = ($targetVal - 1) - $r2;
+                    $resultSummary = ($teamNamesLookup[$bowlId] ?? 'Team') . " won by {$margin} run(s)";
+                }
+            }
 
-            $st = $pdo->prepare("
-                UPDATE matches
-                SET gully_state = :g,
-                    batting_team_id = :bat,
-                    bowling_team_id = :bowl,
-                    status = :st
-                WHERE id = :id
-            ");
-            $st->execute([
-                ':g' => json_encode($decoded),
-                ':bat' => (int)$decoded['batting_team_id'],
-                ':bowl' => (int)$decoded['bowling_team_id'],
-                ':st' => $newStatus,
-                ':id' => $formMatchId,
-            ]);
+            $hasWinnerCol = has_table_column($pdo, 'matches', 'winner_team_id');
+            if ($hasWinnerCol && $isMatchCompleted) {
+                $st = $pdo->prepare("
+                    UPDATE matches
+                    SET gully_state = :g,
+                        batting_team_id = :bat,
+                        bowling_team_id = :bowl,
+                        status = :st,
+                        winner_team_id = :wtid,
+                        result_summary = :rsum
+                    WHERE id = :id
+                ");
+                $st->execute([
+                    ':g' => json_encode($decoded),
+                    ':bat' => (int)$decoded['batting_team_id'],
+                    ':bowl' => (int)$decoded['bowling_team_id'],
+                    ':st' => $newStatus,
+                    ':wtid' => $winnerTeamId,
+                    ':rsum' => $resultSummary,
+                    ':id' => $formMatchId,
+                ]);
+            } else {
+                $st = $pdo->prepare("
+                    UPDATE matches
+                    SET gully_state = :g,
+                        batting_team_id = :bat,
+                        bowling_team_id = :bowl,
+                        status = :st
+                    WHERE id = :id
+                ");
+                $st->execute([
+                    ':g' => json_encode($decoded),
+                    ':bat' => (int)$decoded['batting_team_id'],
+                    ':bowl' => (int)$decoded['bowling_team_id'],
+                    ':st' => $newStatus,
+                    ':id' => $formMatchId,
+                ]);
+            }
 
             $momInfo = sync_gully_state_to_stats($pdo, $formMatchId, $decoded);
 
-            // Real-time bridge: persist latest gully ball delivery into unified `ball_by_ball`
+            // Real-time bridge: handle Undo delete OR persist latest gully delivery into unified `ball_by_ball`
             try {
-                $lb = is_array($decoded['last_ball_details'] ?? null) ? $decoded['last_ball_details'] : null;
+                if (($_POST['is_undo'] ?? '') === '1') {
+                    $bInn = max(1, (int)($decoded['innings'] ?? 1));
+                    $pdo->prepare('DELETE FROM ball_by_ball WHERE match_id = :mid AND innings = :inn ORDER BY id DESC LIMIT 1')
+                        ->execute([':mid' => $formMatchId, ':inn' => $bInn]);
+                } else {
+                    $lb = is_array($decoded['last_ball_details'] ?? null) ? $decoded['last_ball_details'] : null;
                 if ($lb !== null && !empty($decoded['started'])) {
                     $bInn = max(1, (int)($decoded['innings'] ?? 1));
                     $bTotalLegal = max(0, (int)($decoded['balls'] ?? 0));
@@ -531,6 +583,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                             ':tot' => $bRuns + $bExtras, ':leg' => $bIsLegal,
                         ]);
                     }
+                }
                 }
             } catch (Throwable $e) {
                 // Non-fatal: keep live gully save smooth even if FK/schema differs
@@ -2080,12 +2133,13 @@ if ($isOrganizer) {
         }
     }
 
-    function autoSaveState() {
+    function autoSaveState(isUndo = false) {
         const hasStartedPlay = state.balls > 0 || state.wickets > 0;
         if (!hasValidPlayers() && !hasStartedPlay) return;
         const body = new FormData();
         body.append('action', 'save_score');
         body.append('ajax', '1');
+        if (isUndo) body.append('is_undo', '1');
         body.append('csrf_token', window.CP_CSRF_TOKEN || '');
         body.append('match_id', String(<?= (int)$matchId ?>));
         body.append('gully_json', JSON.stringify(state));
@@ -2226,7 +2280,7 @@ if ($isOrganizer) {
         state = JSON.parse(history.pop());
         render();
         syncGully3D();
-        autoSaveState();
+        autoSaveState(true);
     }
 
     function addRun(x) {
@@ -2565,6 +2619,20 @@ if ($isOrganizer) {
         if (!state.out_player_ids.includes(targetOutId)) {
             state.out_player_ids.push(targetOutId);
         }
+        if (!state.dismissals || typeof state.dismissals !== 'object' || Array.isArray(state.dismissals)) {
+            state.dismissals = {};
+        }
+        const bowlerNameTxt = playerNameMap[String(state.bowler_id)] || 'Bowler';
+        const fielderNameTxt = fielderId > 0 ? (playerNameMap[String(fielderId)] || '') : '';
+        const dismMap = {
+            caught: fielderNameTxt ? `c ${fielderNameTxt} b ${bowlerNameTxt}` : `c & b ${bowlerNameTxt}`,
+            run_out: fielderNameTxt ? `run out (${fielderNameTxt})` : 'run out',
+            stumped: fielderNameTxt ? `st ${fielderNameTxt} b ${bowlerNameTxt}` : `st b ${bowlerNameTxt}`,
+            lbw: `lbw b ${bowlerNameTxt}`,
+            bowled: `b ${bowlerNameTxt}`,
+            hit_wicket: `hit wicket b ${bowlerNameTxt}`
+        };
+        state.dismissals[String(targetOutId)] = dismMap[wicketType] || 'out';
 
         state.wickets += 1;
         state.balls += 1;

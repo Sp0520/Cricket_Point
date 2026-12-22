@@ -20,6 +20,18 @@ if (!$match) {
 }
 
 $scorecard = fetch_match_scorecard($matchId);
+$dismissalMap = [];
+if (!empty($match['gully_state'])) {
+    $gs = json_decode((string)$match['gully_state'], true);
+    if (is_array($gs)) {
+        if (is_array($gs['innings1_summary']['dismissals'] ?? null)) {
+            foreach ($gs['innings1_summary']['dismissals'] as $k => $v) $dismissalMap[(int)$k] = (string)$v;
+        }
+        if (is_array($gs['dismissals'] ?? null)) {
+            foreach ($gs['dismissals'] as $k => $v) $dismissalMap[(int)$k] = (string)$v;
+        }
+    }
+}
 
 $activePlayerId = null;
 if (is_logged_in()) {
@@ -41,6 +53,9 @@ require_once __DIR__ . '/header.php';
         <?= h($match['tournament_name'] ?? '—') ?><?= !empty($match['venue']) ? ' • ' . h($match['venue']) : '' ?>
       </div>
       <div class="cp-muted small">Date: <?= h($match['match_date']) ?></div>
+      <?php if (!empty($match['result_summary'])): ?>
+        <div class="mt-2"><span class="badge bg-success bg-opacity-25 text-success border border-success border-opacity-50 px-3 py-1"><i class="fas fa-trophy me-1"></i><?= h((string)$match['result_summary']) ?></span></div>
+      <?php endif; ?>
     </div>
     <div class="text-end">
       <div class="cp-muted small mb-1">Man of the Match</div>
@@ -98,6 +113,12 @@ require_once __DIR__ . '/header.php';
                   <?php endif; ?>
                   <div>
                     <div class="fw-semibold"><?= h($s['full_name']) ?></div>
+                    <?php $dText = $dismissalMap[(int)$s['player_id']] ?? ''; ?>
+                    <?php if ($dText !== ''): ?>
+                      <div class="small text-danger"><?= h($dText) ?></div>
+                    <?php elseif (!empty($s['is_out'])): ?>
+                      <div class="small cp-muted">out</div>
+                    <?php endif; ?>
                     <?php if ($isMe): ?><div class="small cp-muted">You</div><?php endif; ?>
                   </div>
                 </div>

@@ -9,7 +9,7 @@ sync_pending_gully_stats($pdo);
 
 $q = trim((string)($_GET['q'] ?? ''));
 $tab = (string)($_GET['tab'] ?? 'points');
-if (!in_array($tab, ['points', 'runs', 'wickets', 'sixes', 'sr'], true)) {
+if (!in_array($tab, ['points', 'runs', 'wickets', 'sixes', 'sr', 'fielding'], true)) {
     $tab = 'points';
 }
 $tournamentId = isset($_GET['tournament_id']) && $_GET['tournament_id'] !== '' ? (int)$_GET['tournament_id'] : 0;
@@ -38,6 +38,7 @@ $orderMap = [
     'wickets' => 'total_wickets DESC, economy ASC, p.full_name ASC',
     'sixes' => 'total_sixes DESC, total_fours DESC, p.full_name ASC',
     'sr' => 'strike_rate DESC, total_runs DESC, p.full_name ASC',
+    'fielding' => 'total_dismissals DESC, total_catches DESC, p.full_name ASC',
 ];
 $orderBy = $orderMap[$tab];
 $havingSql = $tab === 'sr' ? 'HAVING SUM(CASE WHEN ' . $statsFilter . ' THEN s.balls_faced ELSE 0 END) >= 10' : '';
@@ -55,6 +56,10 @@ $sql = "
     COALESCE(SUM(CASE WHEN $statsFilter THEN s.fours ELSE 0 END), 0) AS total_fours,
     COALESCE(SUM(CASE WHEN $statsFilter THEN s.sixes ELSE 0 END), 0) AS total_sixes,
     COALESCE(SUM(CASE WHEN $statsFilter THEN s.wickets ELSE 0 END), 0) AS total_wickets,
+    COALESCE(SUM(CASE WHEN $statsFilter THEN s.catches ELSE 0 END), 0) AS total_catches,
+    COALESCE(SUM(CASE WHEN $statsFilter THEN s.runouts ELSE 0 END), 0) AS total_runouts,
+    COALESCE(SUM(CASE WHEN $statsFilter THEN s.stumpings ELSE 0 END), 0) AS total_stumpings,
+    COALESCE(SUM(CASE WHEN $statsFilter THEN (s.catches + s.runouts + s.stumpings) ELSE 0 END), 0) AS total_dismissals,
     COALESCE(SUM(CASE WHEN $statsFilter THEN s.balls_bowled ELSE 0 END), 0) AS total_balls_bowled,
     COALESCE(SUM(CASE WHEN $statsFilter THEN s.runs_conceded ELSE 0 END), 0) AS total_runs_conceded,
     CASE WHEN SUM(CASE WHEN $statsFilter THEN s.balls_faced ELSE 0 END) > 0
@@ -81,6 +86,7 @@ $tabs = [
     'wickets' => ['label' => 'Purple Cap (Wickets)', 'icon' => 'fa-bolt', 'color' => 'info'],
     'sixes' => ['label' => 'Most Sixes', 'icon' => 'fa-star', 'color' => 'success'],
     'sr' => ['label' => 'Best Strike Rate', 'icon' => 'fa-tachometer-alt', 'color' => 'light'],
+    'fielding' => ['label' => 'Golden Gloves (Fielding)', 'icon' => 'fa-hand-paper', 'color' => 'success'],
 ];
 
 $topLeader = $rows[0] ?? null;
@@ -161,6 +167,7 @@ $topLeader = $rows[0] ?? null;
           <th class="text-end">SR</th>
           <th class="text-end">4s/6s</th>
           <th class="text-end">Wkts</th>
+          <th class="text-end">Fielding</th>
           <th class="text-end">Econ</th>
           <th class="text-end">Points</th>
           <th class="text-end">Profile</th>
@@ -168,7 +175,7 @@ $topLeader = $rows[0] ?? null;
       </thead>
       <tbody>
         <?php if (!$rows): ?>
-          <tr><td colspan="10" class="cp-muted py-4 text-center">No players found for this filter.</td></tr>
+          <tr><td colspan="11" class="cp-muted py-4 text-center">No players found for this filter.</td></tr>
         <?php endif; ?>
         <?php foreach ($rows as $idx => $r): ?>
           <tr>
@@ -191,6 +198,7 @@ $topLeader = $rows[0] ?? null;
             <td class="text-end <?= $tab === 'sr' ? 'fw-bold text-success' : 'cp-muted' ?>"><?= number_format((float)$r['strike_rate'], 1) ?></td>
             <td class="text-end <?= $tab === 'sixes' ? 'fw-bold text-success' : 'cp-muted' ?>"><?= (int)$r['total_fours'] ?>/<?= (int)$r['total_sixes'] ?></td>
             <td class="text-end <?= $tab === 'wickets' ? 'fw-bold text-info' : '' ?>"><?= (int)$r['total_wickets'] ?></td>
+            <td class="text-end <?= $tab === 'fielding' ? 'fw-bold text-success' : 'cp-muted' ?>" title="Catches / Run Outs / Stumpings"><?= (int)$r['total_catches'] ?>/<?= (int)$r['total_runouts'] ?>/<?= (int)$r['total_stumpings'] ?></td>
             <td class="text-end cp-muted"><?= (float)$r['economy'] >= 99 ? '—' : number_format((float)$r['economy'], 2) ?></td>
             <td class="text-end fw-bold <?= $tab === 'points' ? 'text-warning' : '' ?>"><?= (int)$r['total_points'] ?></td>
             <td class="text-end">

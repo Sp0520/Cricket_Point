@@ -19,6 +19,26 @@ if (!$match) {
 
 $scorecard = fetch_match_scorecard($matchId);
 $pdo = db();
+$dismissalMap = [];
+$gullyFallbackScore = null;
+if (!empty($match['gully_state'])) {
+    $gs = json_decode((string)$match['gully_state'], true);
+    if (is_array($gs) && !empty($gs['started'])) {
+        $gBalls = (int)($gs['balls'] ?? 0);
+        $gullyFallbackScore = [
+            'innings' => (int)($gs['innings'] ?? 1),
+            'runs' => (int)($gs['runs'] ?? 0),
+            'wkts' => (int)($gs['wickets'] ?? 0),
+            'last_ov' => intdiv($gBalls, 6) . '.' . ($gBalls % 6),
+        ];
+        if (is_array($gs['innings1_summary']['dismissals'] ?? null)) {
+            foreach ($gs['innings1_summary']['dismissals'] as $k => $v) $dismissalMap[(int)$k] = (string)$v;
+        }
+        if (is_array($gs['dismissals'] ?? null)) {
+            foreach ($gs['dismissals'] as $k => $v) $dismissalMap[(int)$k] = (string)$v;
+        }
+    }
+}
 
 // Fetch innings summary & Fall of Wickets from ball_by_ball
 $inningsSummary = [];
@@ -54,6 +74,13 @@ try {
         }
     }
 } catch (Throwable $e) {}
+if (empty($inningsSummary) && $gullyFallbackScore !== null) {
+    $inningsSummary[$gullyFallbackScore['innings']] = [
+        'runs' => $gullyFallbackScore['runs'],
+        'wkts' => $gullyFallbackScore['wkts'],
+        'last_ov' => $gullyFallbackScore['last_ov'],
+    ];
+}
 
 // Separate batters and bowlers for readability
 $batters = array_filter($scorecard, static fn($r) => (int)($r['runs'] ?? 0) > 0 || (int)($r['balls_faced'] ?? 0) > 0 || (int)($r['fours'] ?? 0) > 0 || (int)($r['sixes'] ?? 0) > 0);
@@ -153,7 +180,15 @@ usort($bowlers, static fn($a, $b) => (int)$b['wickets'] <=> (int)$a['wickets']);
                 $sr = $bf > 0 ? round(((int)$b['runs'] / $bf) * 100, 1) : 0.0;
               ?>
               <tr>
-                <td class="fw-semibold"><?= h((string)$b['full_name']) ?></td>
+                <td class="fw-semibold">
+                  <?= h((string)$b['full_name']) ?>
+                  <?php $dText = $dismissalMap[(int)$b['player_id']] ?? ''; ?>
+                  <?php if ($dText !== ''): ?>
+                    <div class="small text-danger fw-normal"><?= h($dText) ?></div>
+                  <?php elseif (!empty($b['is_out'])): ?>
+                    <div class="small text-muted fw-normal">out</div>
+                  <?php endif; ?>
+                </td>
                 <td class="text-end fw-bold"><?= (int)$b['runs'] ?></td>
                 <td class="text-end"><?= $bf ?: '—' ?></td>
                 <td class="text-end"><?= (int)$b['fours'] ?></td>

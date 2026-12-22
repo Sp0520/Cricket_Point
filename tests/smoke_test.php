@@ -100,6 +100,15 @@ $lc = cp_generate_league_code(6);
 assert_eq(strlen($lc), 6, 'League invite code has expected length');
 assert_eq((bool)preg_match('/^[A-Z0-9]{6}$/', $lc), true, 'League invite code is uppercase alphanumeric');
 
+// 8b. Fielding points (catches, runouts, stumpings) under Classic preset
+$fielding = cp_calculate_points_breakdown([
+    'runs' => 0, 'fours' => 0, 'sixes' => 0, 'wickets' => 0,
+    'catches' => 2, 'runouts' => 1, 'stumpings' => 1, 'maiden_overs' => 0,
+], $presets['classic']);
+// 2*6 + 1*6 + 1*8 = 26
+assert_eq($fielding['fielding_pts'], 26, 'Classic fielding points math (2C + 1RO + 1St)');
+assert_eq($fielding['total_pts'], 26, 'Classic fielding total points');
+
 // 9. Required core & new feature files exist
 $requiredFiles = [
     'config.php', 'auth.php', 'access.php', 'points_rules.php', 'points_system.php',
@@ -107,7 +116,7 @@ $requiredFiles = [
     'auction_tv.php', 'ball_editor.php', 'records.php', 'head_to_head.php',
     'compare_players.php', 'wagon_wheel.php', 'obs_overlay.php', 'share_card.php',
     'fantasy.php', 'match_report.php', 'player_card.php', 'admin_seed_demo.php',
-    'lib/cricket_math.php', 'css/scoreboard.css',
+    'lib/cricket_math.php', 'css/scoreboard.css', 'portfolio/index.html',
     'api/health.php', 'api/match_stream.php', 'api/auction_stream.php', 'api/reactions.php',
     'js/cricket_field.js', 'js/match_alerts.js', 'uploads/logo_nav.png',
 ];

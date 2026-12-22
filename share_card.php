@@ -17,6 +17,19 @@ if (!$match) {
 }
 
 $scorecard = fetch_match_scorecard($matchId);
+$gsScoreLine = '';
+if (!empty($match['result_summary'])) {
+    $gsScoreLine = (string)$match['result_summary'];
+} elseif (!empty($match['gully_state'])) {
+    $gs = json_decode((string)$match['gully_state'], true);
+    if (is_array($gs) && !empty($gs['started'])) {
+        $gRuns = (int)($gs['runs'] ?? 0);
+        $gWkts = (int)($gs['wickets'] ?? 0);
+        $gBalls = (int)($gs['balls'] ?? 0);
+        $gOv = intdiv($gBalls, 6) . '.' . ($gBalls % 6);
+        $gsScoreLine = "LIVE: {$gRuns}/{$gWkts} ({$gOv} ov)";
+    }
+}
 $topBat = null;
 $topBowl = null;
 foreach ($scorecard as $r) {
@@ -34,6 +47,7 @@ $payload = [
     'tournament' => (string)($match['tournament_name'] ?? 'Friendly Match'),
     'date' => (string)($match['match_date'] ?? ''),
     'venue' => (string)($match['venue'] ?? ''),
+    'result' => $gsScoreLine,
     'mom_name' => (string)($match['mom_name'] ?? 'TBD'),
     'mom_points' => (int)($match['man_of_match_points'] ?? 0),
     'top_bat' => $topBat ? ($topBat['full_name'] . ' — ' . (int)$topBat['runs'] . ' runs (' . (int)$topBat['fours'] . 'x4, ' . (int)$topBat['sixes'] . 'x6)') : '—',
@@ -118,7 +132,12 @@ function drawCard() {
   ctx.fillStyle = '#9ec7b3';
   ctx.font = '26px system-ui, sans-serif';
   const meta = [cardData.tournament, cardData.date, cardData.venue].filter(Boolean).join(' • ');
-  ctx.fillText(meta, W / 2, 240, W - 140);
+  ctx.fillText(meta, W / 2, 232, W - 140);
+  if (cardData.result) {
+    ctx.fillStyle = '#4ade80';
+    ctx.font = 'bold 28px system-ui, sans-serif';
+    ctx.fillText(cardData.result, W / 2, 272, W - 140);
+  }
 
   // Man of the Match Spotlight
   ctx.fillStyle = 'rgba(250, 204, 21, 0.12)';
