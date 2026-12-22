@@ -692,14 +692,14 @@ require_once __DIR__ . '/header.php';
                 <?php if (!$isDemoMode && $match_id > 0): ?>
                 <div class="col-12 col-md-6 col-xl-12">
                     <div class="card glass-card p-3">
-                        <div class="d-flex justify-content-between align-items-center mb-2">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-2">
                             <h6 class="fw-bold mb-0 text-white"><i class="fas fa-fire text-warning me-1"></i> Fan Zone</h6>
-                            <div class="d-flex gap-1">
-                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'four')">4ï¸âƒ£</button>
-                                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'six')">6ï¸âƒ£</button>
-                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'wicket')">ðŸ’¥</button>
-                                <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'fire')">ðŸ”¥</button>
-                                <button type="button" class="btn btn-sm btn-outline-light py-0 px-2" onclick="CPFanBar.react(<?= $match_id ?>, 'clap')">ðŸ‘</button>
+                            <div class="d-flex flex-wrap gap-1">
+                                <button type="button" class="btn btn-sm btn-outline-primary py-0 px-2 fw-semibold" onclick="CPFanBar.react(<?= $match_id ?>, 'four')">FOUR</button>
+                                <button type="button" class="btn btn-sm btn-outline-success py-0 px-2 fw-semibold" onclick="CPFanBar.react(<?= $match_id ?>, 'six')">SIX</button>
+                                <button type="button" class="btn btn-sm btn-outline-danger py-0 px-2 fw-semibold" onclick="CPFanBar.react(<?= $match_id ?>, 'wicket')">WICKET</button>
+                                <button type="button" class="btn btn-sm btn-outline-warning py-0 px-2 fw-semibold" onclick="CPFanBar.react(<?= $match_id ?>, 'fire')">FIRE</button>
+                                <button type="button" class="btn btn-sm btn-outline-light py-0 px-2 fw-semibold" onclick="CPFanBar.react(<?= $match_id ?>, 'clap')">CLAP</button>
                             </div>
                         </div>
                         <div class="small cp-muted mb-2">Who wins this match?</div>

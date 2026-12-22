@@ -4,12 +4,12 @@
 (function (global) {
   'use strict';
 
-  const EMOJI_MAP = {
-    four: '4️⃣',
-    six: '6️⃣',
-    wicket: '💥',
-    fire: '🔥',
-    clap: '👏'
+  const REACTION_MAP = {
+    four: { label: 'FOUR!', bg: '#1d4ed8', color: '#eff6ff' },
+    six: { label: 'SIX!', bg: '#15803d', color: '#f0fdf4' },
+    wicket: { label: 'WICKET!', bg: '#dc2626', color: '#fef2f2' },
+    fire: { label: 'FIRE!', bg: '#d97706', color: '#111827' },
+    clap: { label: 'CLAP!', bg: '#334155', color: '#f8fafc' }
   };
 
   let voiceEnabled = false;
@@ -42,13 +42,22 @@
   }
 
   function floatEmoji(type) {
+    const meta = REACTION_MAP[type] || REACTION_MAP.fire;
     const el = document.createElement('div');
-    el.textContent = EMOJI_MAP[type] || '🔥';
+    el.textContent = meta.label;
     el.style.cssText = [
       'position:fixed',
       'bottom:84px',
       'right:' + (24 + Math.random() * 140) + 'px',
-      'font-size:32px',
+      'padding:6px 14px',
+      'border-radius:999px',
+      'background:' + meta.bg,
+      'color:' + meta.color,
+      'font-family:Outfit,system-ui,sans-serif',
+      'font-size:15px',
+      'font-weight:800',
+      'letter-spacing:0.06em',
+      'box-shadow:0 8px 24px rgba(0,0,0,0.45)',
       'z-index:9999',
       'pointer-events:none',
       'transition:transform 1.6s ease-out, opacity 1.6s ease-out',
