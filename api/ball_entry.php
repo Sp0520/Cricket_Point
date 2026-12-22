@@ -300,10 +300,65 @@ function record_wicket_ball(int $match_id, int $innings): void
         throw new Exception('Missing player IDs');
     }
 
+    // Official Free Hit check: if previous non-wide delivery was a no_ball,
+    // Caught, LBW, Hit Wicket, Bowled, and Stumped are NOT OUT (batsman continues).
+    $stPrev = $pdo->prepare("
+        SELECT extra_type
+        FROM ball_by_ball
+        WHERE match_id = :mid AND innings = :inn AND extra_type != 'wide'
+        ORDER BY id DESC
+        LIMIT 1
+    ");
+    $stPrev->execute([':mid' => $match_id, ':inn' => $innings]);
+    $prevExtra = (string)($stPrev->fetchColumn() ?: 'none');
+    $isFreeHit = ($prevExtra === 'no_ball');
+
     // Get next ball position
     $position = get_next_ball_position($match_id, $innings);
     $over = $position['over_number'];
     $ball = $position['ball_number'];
+
+    if ($isFreeHit && $wicket_type !== 'run_out') {
+        $fhBallId = record_ball(
+            $match_id,
+            $innings,
+            $over,
+            $ball,
+            $bowler_id,
+            $striker_id,
+            $non_striker_id,
+            $runs,
+            $extra_type,
+            $extra_runs,
+            false,
+            'none',
+            null
+        );
+        if (!$fhBallId) {
+            throw new Exception('Failed to record free hit delivery');
+        }
+        $isLegal = !in_array($extra_type, ['wide', 'no_ball'], true);
+        if ($isLegal) {
+            $pdo->prepare("
+                INSERT INTO player_match_stats (match_id, player_id, innings_number, balls_faced, runs)
+                VALUES (:mid, :pid, :inn, 1, :r)
+                ON DUPLICATE KEY UPDATE balls_faced = balls_faced + 1, runs = runs + VALUES(runs)
+            ")->execute([':mid' => $match_id, ':pid' => $striker_id, ':inn' => $innings, ':r' => $runs]);
+            $pdo->prepare("
+                INSERT INTO player_match_stats (match_id, player_id, innings_number, balls_bowled, runs_conceded)
+                VALUES (:mid, :pid, :inn, 1, :rc)
+                ON DUPLICATE KEY UPDATE balls_bowled = balls_bowled + 1, runs_conceded = runs_conceded + VALUES(runs_conceded)
+            ")->execute([':mid' => $match_id, ':pid' => $bowler_id, ':inn' => $innings, ':rc' => $runs + $extra_runs]);
+        }
+        FantasyPointsCalculator::recalculate_and_update_player_points($match_id, $bowler_id, $innings);
+        FantasyPointsCalculator::recalculate_and_update_player_points($match_id, $striker_id, $innings);
+        echo json_encode([
+            'success' => true,
+            'free_hit_not_out' => true,
+            'message' => 'FREE HIT! Not Out — batsman continues batting.'
+        ]);
+        exit;
+    }
 
     // Record the ball with wicket
     $ball_id = record_ball(

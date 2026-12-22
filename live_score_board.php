@@ -2391,7 +2391,20 @@ if ($isOrganizer) {
         let msg = `${outName} — ${typeLabels[pendingWicketType] || pendingWicketType}`;
         if (fName) msg += ` (by ${fName})`;
         if (pendingWicketType === 'run_out' && pendingRunOutRuns > 0) msg += ` + ${pendingRunOutRuns} run(s)`;
-        wktSummaryText.textContent = msg;
+        const isFreeHitProtected = state.is_free_hit && pendingWicketType !== 'run_out';
+        if (isFreeHitProtected) {
+            wktSummaryText.textContent = `FREE HIT! ${outName} (${typeLabels[pendingWicketType] || pendingWicketType}) is NOT OUT — continues batting!`;
+            wktSummaryText.className = 'small fw-bold text-warning';
+            confirmWicketBtn.innerHTML = '<i class="fas fa-shield-halved me-1"></i> Call Not Out (Free Hit)';
+            confirmWicketBtn.classList.remove('btn-danger');
+            confirmWicketBtn.classList.add('btn-warning', 'text-dark');
+        } else {
+            wktSummaryText.textContent = msg;
+            wktSummaryText.className = 'small text-warning';
+            confirmWicketBtn.innerHTML = '<i class="fas fa-check me-1"></i> Confirm Wicket';
+            confirmWicketBtn.classList.remove('btn-warning', 'text-dark');
+            confirmWicketBtn.classList.add('btn-danger');
+        }
         confirmWicketBtn.disabled = false;
     }
 
@@ -2480,6 +2493,55 @@ if ($isOrganizer) {
         const strikerStats = getPlayerStats(state.striker_id);
         const bowlerStats = getPlayerStats(state.bowler_id);
         const extraBatRuns = wicketType === 'run_out' ? Math.max(0, Number(runOutRuns) || 0) : 0;
+        const outName = playerNameMap[String(targetOutId)] || 'Batsman';
+        const fName = fielderId > 0 ? (playerNameMap[String(fielderId)] || '') : '';
+        const typePretty = {
+            caught: 'Caught Out',
+            run_out: 'Run Out',
+            stumped: 'Stumped Out',
+            lbw: 'LBW Out',
+            bowled: 'Bowled',
+            hit_wicket: 'Hit Wicket'
+        }[wicketType] || 'Out';
+
+        // Official Free Hit Rule: Caught, LBW, Hit Wicket, Bowled, Stumped are NOT OUT!
+        // Only Run Out can dismiss a batsman on a Free Hit.
+        if (state.is_free_hit && wicketType !== 'run_out') {
+            strikerStats.balls += 1;
+            bowlerStats.bowled_balls += 1;
+            state.balls += 1;
+            state.is_free_hit = false;
+            pushRecentBall('FH•0', 'dot');
+
+            const overCompleted = state.balls > 0 && state.balls % 6 === 0;
+            if (overCompleted) {
+                swapStrike();
+                state.last_over_bowler_id = state.bowler_id;
+                if (bowlingPlayerCount > 1) {
+                    state.bowler_id = 0;
+                }
+            }
+
+            let fhNotice = `FREE HIT! ${outName} (${typePretty}) is NOT OUT — continues batting!`;
+            if (overCompleted && bowlingPlayerCount > 1) {
+                fhNotice += ' Over complete — choose a new Bowler.';
+            }
+            render(fhNotice);
+            const fhIdx = Math.max(0, state.balls - 1);
+            syncGully3D({
+                id: Date.now(),
+                over: Math.floor(fhIdx / 6),
+                ball: (fhIdx % 6) + 1,
+                runs: 0,
+                extras: 0,
+                total_runs: 0,
+                extra_type: 'none',
+                is_wicket: false,
+                wicket_type: 'none'
+            });
+            autoSaveState();
+            return;
+        }
 
         strikerStats.balls += 1;
         if (extraBatRuns > 0) {
@@ -2525,17 +2587,6 @@ if ($isOrganizer) {
                 state.bowler_id = 0;
             }
         }
-
-        const outName = playerNameMap[String(targetOutId)] || 'Batsman';
-        const fName = fielderId > 0 ? (playerNameMap[String(fielderId)] || '') : '';
-        const typePretty = {
-            caught: 'Caught Out',
-            run_out: 'Run Out',
-            stumped: 'Stumped Out',
-            lbw: 'LBW Out',
-            bowled: 'Bowled',
-            hit_wicket: 'Hit Wicket'
-        }[wicketType] || 'Out';
 
         let notice = '';
         if (state.wickets < wicketsLimit) {

@@ -782,7 +782,11 @@ function submitWicket() {
 
     postBallEntry(formData, (data) => {
         wicketModal.hide();
-        showMessage(data.queued ? data.message : 'Wicket recorded!');
+        if (data && data.free_hit_not_out) {
+            showMessage(data.message || 'FREE HIT! Not Out — batsman continues batting.');
+        } else {
+            showMessage(data.queued ? data.message : 'Wicket recorded!');
+        }
         if (!data.queued) refreshScoreboard();
     });
 }
