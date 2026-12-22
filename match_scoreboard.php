@@ -708,6 +708,9 @@ main.cp-container {
                 <button type="button" id="voiceToggleBtn" class="btn btn-sm btn-outline-secondary text-light" onclick="window.CPFanBar && CPFanBar.toggleVoice(this)" title="Toggle Live Voice Commentary">
                     <i class="fas fa-microphone-slash"></i>
                 </button>
+                <button type="button" id="cpAlertsToggleBtn" class="btn btn-sm btn-outline-secondary text-light" onclick="window.cpMatchAlerts && cpMatchAlerts.toggleAlerts(this)" title="Toggle Match Alerts">
+                    <i class="fas fa-bell-slash me-1"></i>Alerts
+                </button>
                 <a href="match_scoreboard.php?demo=1" class="btn btn-sm btn-outline-info">
                     <i class="fas fa-vr-cardboard me-1"></i>3D Demo
                 </a>
@@ -1020,7 +1023,10 @@ main.cp-container {
                                     <i class="fas fa-chart-line me-1"></i> Worm Graph
                                 </button>
                                 <button class="nav-link" id="nav-rate-tab" data-bs-toggle="tab" data-bs-target="#nav-rate" type="button" role="tab">
-                                    <i class="fas fa-chart-bar me-1"></i> Run Rate Graph
+                                    <i class="fas fa-chart-bar me-1"></i> Manhattan (Runs/Over)
+                                </button>
+                                <button class="nav-link" id="nav-pship-tab" data-bs-toggle="tab" data-bs-target="#nav-pship" type="button" role="tab">
+                                    <i class="fas fa-handshake me-1"></i> Partnerships
                                 </button>
                             </div>
                         </nav>
@@ -1041,6 +1047,16 @@ main.cp-container {
                             <div class="tab-pane fade" id="nav-rate" role="tabpanel">
                                 <div style="position: relative; height: 220px; width: 100%;">
                                     <canvas id="runRateChart"></canvas>
+                                </div>
+                                <div class="small cp-muted text-center mt-1">
+                                    <span class="me-3"><span style="display:inline-block;width:10px;height:10px;background:#15d17a;border-radius:3px;"></span> Big Over (10+)</span>
+                                    <span class="me-3"><span style="display:inline-block;width:10px;height:10px;background:#00d4ff;border-radius:3px;"></span> Standard Over</span>
+                                    <span><span style="display:inline-block;width:10px;height:10px;border:2px solid #ef4444;border-radius:3px;"></span> Wicket Over</span>
+                                </div>
+                            </div>
+                            <div class="tab-pane fade" id="nav-pship" role="tabpanel">
+                                <div id="partnershipsHistory" class="vstack gap-2">
+                                    <div class="cp-muted small text-center py-3">Partnerships appear once balls are recorded.</div>
                                 </div>
                             </div>
                         </div>
@@ -1485,6 +1501,13 @@ function applyMatchData(data) {
     updateBowlingLineupList(data.bowling_lineup || []);
     updateGraphs(data);
 
+    // Fire optional browser match alerts on wickets/boundaries
+    if (window.cpMatchAlerts && lastSix.length > 0) {
+        const newest = lastSix[lastSix.length - 1];
+        const matchLbl = data.match?.name || teamName;
+        window.cpMatchAlerts.checkBallEvent(newest, `${totalRuns}/${wickets} (${overs})`, matchLbl);
+    }
+
     // Win Probability, Phase Breakdown, & Fall of Wickets
     if (data.win_probability) {
         const bp = Number(data.win_probability.batting_pct ?? 50);
@@ -1724,6 +1747,15 @@ function updateGraphs(data) {
     const rrCtx = document.getElementById('runRateChart').getContext('2d');
     const rrLabels = data.graph_run_rate?.labels || [];
     const rrData = data.graph_run_rate?.runs || [];
+    const wicketOvers = new Set(
+        (data.fall_of_wickets || []).map(w => {
+            const ov = String(w.over || '0.0').split('.')[0];
+            return parseInt(ov, 10) + 1;
+        })
+    );
+    const rrColors = rrData.map(v => Number(v) >= 10 ? 'rgba(21, 209, 122, 0.72)' : 'rgba(0, 212, 255, 0.48)');
+    const rrBorders = rrData.map((v, i) => wicketOvers.has(i + 1) ? '#ef4444' : (Number(v) >= 10 ? '#15d17a' : '#00d4ff'));
+    const rrBorderWidths = rrData.map((_, i) => wicketOvers.has(i + 1) ? 2.5 : 1);
 
     if (!runRateChart) {
         runRateChart = new Chart(rrCtx, {
@@ -1733,9 +1765,9 @@ function updateGraphs(data) {
                 datasets: [{
                     label: 'Runs in Over',
                     data: rrData,
-                    backgroundColor: 'rgba(0, 212, 255, 0.45)',
-                    borderColor: '#00d4ff',
-                    borderWidth: 1,
+                    backgroundColor: rrColors,
+                    borderColor: rrBorders,
+                    borderWidth: rrBorderWidths,
                     borderRadius: 6
                 }]
             },
@@ -1752,7 +1784,54 @@ function updateGraphs(data) {
     } else {
         runRateChart.data.labels = rrLabels;
         runRateChart.data.datasets[0].data = rrData;
+        runRateChart.data.datasets[0].backgroundColor = rrColors;
+        runRateChart.data.datasets[0].borderColor = rrBorders;
+        runRateChart.data.datasets[0].borderWidth = rrBorderWidths;
         runRateChart.update('none');
+    }
+
+    // Update Partnership History strip
+    const pHistEl = document.getElementById('partnershipsHistory');
+    if (pHistEl && Array.isArray(data.graph_worm) && data.graph_worm.length > 0) {
+        const stands = [];
+        let prevRuns = 0, prevBalls = 0, wktNum = 1;
+        data.graph_worm.forEach((b, idx) => {
+            const prevW = idx > 0 ? Number(data.graph_worm[idx - 1].wickets || 0) : 0;
+            const curW = Number(b.wickets || 0);
+            if (curW > prevW) {
+                stands.push({
+                    label: wktNum + (wktNum === 1 ? 'st' : (wktNum === 2 ? 'nd' : (wktNum === 3 ? 'rd' : 'th'))) + ' Wkt',
+                    runs: Math.max(0, Number(b.cumulative_runs || 0) - prevRuns),
+                    balls: Math.max(1, (idx + 1) - prevBalls),
+                    notOut: false
+                });
+                prevRuns = Number(b.cumulative_runs || 0);
+                prevBalls = idx + 1;
+                wktNum++;
+            }
+        });
+        const totalNow = Number(data.score?.total_runs ?? data.graph_worm[data.graph_worm.length - 1]?.cumulative_runs ?? 0);
+        if (data.graph_worm.length > prevBalls) {
+            stands.push({
+                label: wktNum + (wktNum === 1 ? 'st' : (wktNum === 2 ? 'nd' : (wktNum === 3 ? 'rd' : 'th'))) + ' Wkt*',
+                runs: Math.max(0, totalNow - prevRuns),
+                balls: data.graph_worm.length - prevBalls,
+                notOut: true
+            });
+        }
+        const maxR = Math.max(1, ...stands.map(s => s.runs));
+        pHistEl.innerHTML = stands.map(s => {
+            const pct = Math.max(4, Math.round((s.runs / maxR) * 100));
+            return `<div>
+                <div class="d-flex justify-content-between small mb-1">
+                    <span class="fw-semibold text-white">${s.label}</span>
+                    <span class="${s.notOut ? 'text-success fw-bold' : 'cp-muted'}">${s.runs} runs (${s.balls}b)</span>
+                </div>
+                <div class="progress" style="height:8px;background:rgba(255,255,255,0.07);">
+                    <div class="progress-bar ${s.notOut ? 'bg-success' : 'bg-info'}" style="width:${pct}%"></div>
+                </div>
+            </div>`;
+        }).join('');
     }
 }
 
@@ -2030,4 +2109,5 @@ function setupRadarClick() {
 </script>
 
 <script src="js/voice_and_reactions.js"></script>
+<script src="js/match_alerts.js"></script>
 <?php require_once __DIR__ . '/footer.php'; ?>

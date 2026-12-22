@@ -88,7 +88,8 @@ $topLeader = $rows[0] ?? null;
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-3">
   <div>
-    <h2 class="fw-bold mb-1">Leaderboard & Tournament Caps</h2>
+    <div class="cp-section-label"><i class="fas fa-crown me-1"></i> Rankings &amp; Caps</div>
+    <h2 class="fw-bold mb-1">Leaderboard &amp; Tournament Caps</h2>
     <div class="cp-muted">Filter by tournament, MVP fantasy points, Orange Cap, Purple Cap, Sixes & Strike Rate.</div>
   </div>
   <form class="d-flex flex-wrap gap-2" method="get" action="leaderboard.php">
@@ -130,18 +131,18 @@ $topLeader = $rows[0] ?? null;
           <h4 class="fw-bold mb-0"><?= h((string)$topLeader['full_name']) ?></h4>
         </div>
       </div>
-      <div class="d-flex gap-4 text-center">
-        <div>
+      <div class="d-flex gap-3 text-center">
+        <div class="cp-kpi px-3 py-2">
           <div class="small cp-muted">Points</div>
-          <div class="fw-bold fs-4 text-warning"><?= (int)$topLeader['total_points'] ?></div>
+          <div class="cp-kpi-val text-warning"><?= (int)$topLeader['total_points'] ?></div>
         </div>
-        <div>
+        <div class="cp-kpi px-3 py-2">
           <div class="small cp-muted">Runs</div>
-          <div class="fw-bold fs-4 text-white"><?= (int)$topLeader['total_runs'] ?></div>
+          <div class="cp-kpi-val text-white"><?= (int)$topLeader['total_runs'] ?></div>
         </div>
-        <div>
+        <div class="cp-kpi px-3 py-2">
           <div class="small cp-muted">Wickets</div>
-          <div class="fw-bold fs-4 text-info"><?= (int)$topLeader['total_wickets'] ?></div>
+          <div class="cp-kpi-val text-info"><?= (int)$topLeader['total_wickets'] ?></div>
         </div>
       </div>
     </div>

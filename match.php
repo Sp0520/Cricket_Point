@@ -35,6 +35,7 @@ require_once __DIR__ . '/header.php';
 <div class="cp-card p-4 p-md-5 mb-4">
   <div class="d-flex justify-content-between align-items-start gap-3 flex-wrap">
     <div>
+      <div class="cp-section-label"><i class="fas fa-clipboard-list me-1"></i> Match Scorecard</div>
       <h2 class="fw-bold mb-1"><?= h($match['match_name']) ?></h2>
       <div class="cp-muted small">
         <?= h($match['tournament_name'] ?? '—') ?><?= !empty($match['venue']) ? ' • ' . h($match['venue']) : '' ?>
@@ -55,8 +56,10 @@ require_once __DIR__ . '/header.php';
     </div>
     <div class="d-flex flex-wrap gap-2">
       <a class="btn btn-sm btn-cp" href="match_scoreboard.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-vr-cardboard me-1"></i>3D Live Scoreboard</a>
+      <a class="btn btn-sm btn-outline-warning" href="fantasy.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-gamepad me-1"></i>Fantasy XI</a>
       <a class="btn btn-sm btn-outline-warning" href="wagon_wheel.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-crosshairs me-1"></i>Wagon Wheel</a>
       <a class="btn btn-sm btn-outline-info" href="share_card.php?match_id=<?= (int)$matchId ?>"><i class="fas fa-share-alt me-1"></i>Share Card PNG</a>
+      <a class="btn btn-sm btn-outline-success" href="match_report.php?match_id=<?= (int)$matchId ?>" target="_blank"><i class="fas fa-file-pdf me-1"></i>PDF Report</a>
       <a class="btn btn-sm btn-outline-light" href="export.php?type=scorecard&match_id=<?= (int)$matchId ?>"><i class="fas fa-file-csv me-1"></i>CSV</a>
     </div>
   </div>

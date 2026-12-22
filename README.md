@@ -20,18 +20,20 @@ A full-featured, broadcast-style cricket scoring, tournament management, auction
 * **Real-Time Unified Engine:** Both `live_scoring.php` and `live_score_board.php` sync deliveries into `ball_by_ball` (plus `migrate_gully_to_bbb.php` for older gully matches).
 * **Ball Editor, DLS & Super Over (`ball_editor.php`):** Edit/delete any past delivery with automatic recalculation, rain-shortened target calculator, and 1-over Super Over launcher.
 * **Tournament Management:** Auto Fixture Generator (`fixture_generator.php`), Multi-Team Squads (`tournament_squads.php`), Points Table / NRR / Projected Knockout Bracket (`points_table.php`), and Public Tournament Hub (`tournament.php`).
-* **Player Auction (`auction_room.php` & `auction_tv.php`):** Purse-based bidding room with auto-squad assignment and read-only live TV spectator board.
+* **Player Auction (`auction_room.php` & `auction_tv.php`):** Purse-based bidding room with auto-squad assignment, real-time **SSE live stream** (`api/auction_stream.php`), 30s shot clock countdown, Web Audio gavel chime, and dramatic **SOLD!** broadcast overlay.
+* **Fantasy XI & Contests (`fantasy.php`):** Pick up to 11 players per match, assign Captain (**2×**) and Vice-Captain (**1.5×**), and compete on a live contest leaderboard powered by `lib/cricket_math.php`.
+* **Manhattan & Partnerships (`match_scoreboard.php`):** Color-coded runs-per-over Manhattan bars (wicket over outlines + big over highlights) and wicket-by-wicket partnership history bars.
 * **Configurable Scoring Rules (`points_system.php`, `points_rules.php`):** Presets (**Classic Club**, **Dream11 Fantasy**, **T10 Blitz**, **Gully**) + per-tournament overrides + one-click **Recalculate Points**.
 
 ### 3. Analytics, Broadcast & Exports
 * **Leaderboard & Caps (`leaderboard.php`):** Filter by tournament, MVP Points, Orange Cap, Purple Cap, Most Sixes, Best Strike Rate.
-* **Records & Matchups:** `records.php`, `head_to_head.php`, `compare_players.php` (Chart.js radar), `wagon_wheel.php`, and upgraded `player.php` (badges + Last-10 form chart).
-* **Broadcast & Sharing:** Transparent **OBS/YouTube overlay** (`obs_overlay.php`), 1080×1080 **WhatsApp/Instagram PNG card** (`share_card.php`), and formula-safe **CSV export** (`export.php`).
+* **Records & Matchups:** `records.php`, `head_to_head.php` (phase splits, dismissal modes, shot wheel, bowling pitch heatmap & top rivalries), `compare_players.php` (Chart.js radar), `wagon_wheel.php`, and upgraded `player.php` (badges + Last-10 form chart).
+* **Broadcast & Sharing:** Transparent **OBS/YouTube overlay** (`obs_overlay.php`), 1080×1080 **WhatsApp/Instagram PNG card** (`share_card.php`), printable A4 **PDF Match Report** (`match_report.php`), and formula-safe **CSV export** (`export.php`).
 
 ### 4. Security, PWA & CI
 * CSRF tokens on forms and APIs, organizer match/tournament ownership checks, login rate limiting + `session_regenerate_id`, hashed single-use password resets (`forgot_password.php` / `reset_password.php`), MIME-verified photo uploads, `.htaccess` blocking sensitive files/folders, and CLI-only debug scripts.
-* PWA service worker (`sw.js`), mobile bottom navigation bar, and Install App prompt.
-* Health check (`api/health.php`), GitHub Actions PHP lint + smoke tests (`.github/workflows/php-lint.yml`, `tests/smoke_test.php`), and optional daily DB backup workflow (`.github/workflows/db-backup.yml`).
+* PWA service worker (`sw.js`), **Browser Match Alerts** (`js/match_alerts.js` for wickets/6s/4s), mobile bottom navigation bar, and Install App prompt.
+* Shared math helpers (`lib/cricket_math.php`), health check (`api/health.php`), GitHub Actions PHP lint + expanded smoke tests (`.github/workflows/php-lint.yml`, `tests/smoke_test.php`), and optional daily DB backup workflow (`.github/workflows/db-backup.yml`). Legacy setup guides live in `docs/`.
 
 ---
 

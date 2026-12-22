@@ -62,10 +62,12 @@ $isOrganizer = $u && ($u['role'] ?? '') === 'organizer';
             <li class="nav-item"><a class="nav-link cp-nav-pill <?= $navPage === 'leaderboard.php' ? 'active' : '' ?>" href="<?= h(url_for('leaderboard.php')) ?>">Leaderboard</a></li>
             <li class="nav-item"><a class="nav-link cp-nav-pill <?= $navPage === 'points_table.php' ? 'active' : '' ?>" href="<?= h(url_for('points_table.php')) ?>">Points Table</a></li>
             <li class="nav-item"><a class="nav-link cp-nav-pill <?= $navPage === 'matches.php' ? 'active' : '' ?>" href="<?= h(url_for('matches.php')) ?>">Matches</a></li>
+            <li class="nav-item"><a class="nav-link cp-nav-pill <?= $navPage === 'fantasy.php' ? 'active' : '' ?>" href="<?= h(url_for('fantasy.php')) ?>"><i class="fas fa-gamepad me-1 text-warning"></i>Fantasy</a></li>
             <li class="nav-item dropdown">
               <a class="nav-link dropdown-toggle" href="#" role="button" data-bs-toggle="dropdown" aria-expanded="false">Stats & Tools</a>
               <ul class="dropdown-menu dropdown-menu-dark">
                 <li><a class="dropdown-item" href="<?= h(url_for('tournament.php')) ?>"><i class="fas fa-sitemap text-success me-2"></i>Tournament Hub</a></li>
+                <li><a class="dropdown-item" href="<?= h(url_for('fantasy.php')) ?>"><i class="fas fa-gamepad text-warning me-2"></i>Fantasy XI Contests</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('records.php')) ?>"><i class="fas fa-trophy text-warning me-2"></i>Records & Hall of Fame</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('head_to_head.php')) ?>"><i class="fas fa-user-friends text-info me-2"></i>Head-to-Head Matchups</a></li>
                 <li><a class="dropdown-item" href="<?= h(url_for('compare_players.php')) ?>"><i class="fas fa-balance-scale text-primary me-2"></i>Compare Players</a></li>

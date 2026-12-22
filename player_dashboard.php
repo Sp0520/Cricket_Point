@@ -56,14 +56,15 @@ require_once __DIR__ . '/header.php';
     </div>
 
     <div class="d-flex gap-2 flex-wrap">
-      <div class="cp-card p-3 border-0">
+      <div class="cp-kpi text-center px-3">
         <div class="cp-muted small">Total Points</div>
-        <div class="fw-bold fs-4"><?= (int)($player['total_points'] ?? 0) ?></div>
+        <div class="cp-kpi-val text-warning"><?= (int)($player['total_points'] ?? 0) ?></div>
       </div>
-      <div class="cp-card p-3 border-0">
+      <div class="cp-kpi text-center px-3">
         <div class="cp-muted small">Rank</div>
-        <div class="fw-bold fs-4"><?= $rank ? ('#' . (int)$rank) : '—' ?></div>
+        <div class="cp-kpi-val text-info"><?= $rank ? ('#' . (int)$rank) : '—' ?></div>
       </div>
+      <a href="fantasy.php" class="btn btn-sm btn-cp align-self-center px-3"><i class="fas fa-gamepad me-1"></i>Play Fantasy XI</a>
     </div>
   </div>
 

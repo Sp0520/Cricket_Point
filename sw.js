@@ -1,9 +1,10 @@
-const CACHE_NAME = 'cricket-points-cache-v4';
+const CACHE_NAME = 'cricket-points-cache-v5';
 const STATIC_ASSETS = [
   'index.php',
   'style.css',
   'app.js',
   'js/offline_queue.js',
+  'js/match_alerts.js',
   'manifest.json',
   'uploads/logo_512.png'
 ];
@@ -65,5 +66,18 @@ self.addEventListener('fetch', (e) => {
       }
       return resp;
     }).catch(() => caches.match(req).then((cached) => cached || caches.match('index.php')))
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const targetUrl = (e.notification.data && e.notification.data.url) ? e.notification.data.url : 'index.php';
+  e.waitUntil(
+    clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+      for (const client of list) {
+        if (client.url === targetUrl && 'focus' in client) return client.focus();
+      }
+      if (clients.openWindow) return clients.openWindow(targetUrl);
+    })
   );
 });

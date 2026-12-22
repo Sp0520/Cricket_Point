@@ -11,6 +11,7 @@ if (PHP_SAPI !== 'cli') {
 }
 
 require_once dirname(__DIR__) . '/points_rules.php';
+require_once dirname(__DIR__) . '/lib/cricket_math.php';
 
 $passed = 0;
 $failed = 0;
@@ -55,13 +56,50 @@ assert_eq($d11['total_pts'], 189, 'Dream11 total points');
 $duck = cp_calculate_points_breakdown(['runs' => 0, 'is_out' => true], $presets['dream11']);
 assert_eq($duck['total_pts'], 0, 'Duck penalty never drops below zero');
 
-// 4. Required core files exist
+// 4. T10 Blitz & Gully presets exist and calculate
+$t10 = cp_calculate_points_breakdown(['runs' => 30, 'balls_faced' => 15, 'fours' => 3, 'sixes' => 2], $presets['t10_blitz']);
+assert_eq($t10['total_pts'] > 30, true, 'T10 Blitz preset calculates positive points');
+$gully = cp_calculate_points_breakdown(['runs' => 20, 'sixes' => 2, 'wickets' => 1], $presets['gully']);
+assert_eq($gully['total_pts'], 20 + 12 + 15, 'Gully preset points math');
+
+// 5. Overs conversion & NRR math (lib/cricket_math.php)
+assert_eq(cp_balls_to_overs_display(26), '4.2', 'Balls to overs display');
+assert_eq(cp_overs_notation_to_balls(4.2), 26, 'Overs notation to balls');
+assert_eq(cp_overs_notation_to_balls(1.8), 14, 'Overs notation normalizes overflow balls');
+assert_eq(cp_balls_to_decimal_overs(27), 4.5, 'Balls to decimal overs');
+assert_eq(cp_calculate_nrr(180, 120, 150, 120), 1.5, 'NRR positive calculation');
+assert_eq(cp_calculate_nrr(100, 0, 100, 120), 0.0, 'NRR handles zero balls safely');
+
+// 6. DLS par score math
+$dlsFull = cp_calculate_dls_target(180, 20, 20, 0);
+assert_eq($dlsFull['par_score'], 180, 'DLS full overs matches Team 1 score');
+assert_eq($dlsFull['target'], 181, 'DLS full overs target is par + 1');
+$dlsShort = cp_calculate_dls_target(180, 20, 10, 0);
+assert_eq($dlsShort['par_score'] < 180 && $dlsShort['par_score'] > 80, true, 'DLS shortened target scales sensibly');
+$dlsWkts = cp_calculate_dls_target(180, 20, 10, 5);
+assert_eq($dlsWkts['par_score'] < $dlsShort['par_score'], true, 'DLS reduces par when wickets are lost');
+
+// 7. Fantasy Team Captain (2x) and Vice-Captain (1.5x) scoring
+$fx = cp_score_fantasy_team(
+    [1 => 100, 2 => 60, 3 => 40, 4 => 20],
+    [1, 2, 3, 4],
+    1,
+    2
+);
+// 100*2 + 60*1.5 + 40*1 + 20*1 = 200 + 90 + 40 + 20 = 350
+assert_eq($fx['total_points'], 350.0, 'Fantasy Captain 2x & Vice-Captain 1.5x math');
+assert_eq($fx['breakdown'][1]['role'], 'C', 'Fantasy captain role tagged');
+assert_eq($fx['breakdown'][2]['role'], 'VC', 'Fantasy vice-captain role tagged');
+
+// 8. Required core & new feature files exist
 $requiredFiles = [
     'config.php', 'auth.php', 'access.php', 'points_rules.php', 'points_system.php',
     'points_table.php', 'tournament.php', 'fixture_generator.php', 'auction_room.php',
     'auction_tv.php', 'ball_editor.php', 'records.php', 'head_to_head.php',
     'compare_players.php', 'wagon_wheel.php', 'obs_overlay.php', 'share_card.php',
-    'api/health.php', 'api/match_stream.php', 'api/reactions.php', 'js/cricket_field.js',
+    'fantasy.php', 'match_report.php', 'lib/cricket_math.php',
+    'api/health.php', 'api/match_stream.php', 'api/auction_stream.php', 'api/reactions.php',
+    'js/cricket_field.js', 'js/match_alerts.js',
 ];
 $root = dirname(__DIR__);
 foreach ($requiredFiles as $rf) {

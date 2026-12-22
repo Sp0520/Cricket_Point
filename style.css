@@ -133,6 +133,55 @@ a .cp-card:hover{
   font-size: .84rem;
 }
 
+.cp-section-label{
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: .72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: var(--cp-green);
+  margin-bottom: 6px;
+}
+
+.cp-kpi{
+  background: rgba(255,255,255,.03);
+  border: 1px solid var(--cp-border);
+  border-radius: 14px;
+  padding: 14px 12px;
+  transition: border-color .18s ease, background .18s ease;
+}
+.cp-kpi:hover{
+  border-color: rgba(21,209,122,.28);
+  background: rgba(21,209,122,.04);
+}
+.cp-kpi-val{
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 1.65rem;
+  font-weight: 800;
+  line-height: 1.15;
+}
+
+.cp-empty-state{
+  padding: 36px 20px;
+  text-align: center;
+  color: var(--cp-muted);
+  background: rgba(255,255,255,.02);
+  border: 1px dashed rgba(255,255,255,.12);
+  border-radius: 14px;
+}
+
+.cp-action-bar{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 12px;
+  background: rgba(255,255,255,.025);
+  border: 1px solid var(--cp-border);
+  border-radius: 14px;
+}
+
 .cp-muted{ color: var(--cp-muted); }
 .cp-badge{
   border: 1px solid rgba(21,209,122,.35);

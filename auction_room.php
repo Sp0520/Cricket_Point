@@ -118,8 +118,9 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
+    <div class="cp-section-label"><i class="fas fa-broadcast-tower me-1"></i> SSE-Synced Auction Console</div>
     <h2 class="fw-bold mb-1"><i class="fas fa-gavel text-warning me-2"></i>Player Auction Room</h2>
-    <div class="cp-muted">Live team purse budgets, base prices, bidding, and auto-squad assignment.</div>
+    <div class="cp-muted">Live team purse budgets, base prices, bidding, and auto-squad assignment. Changes stream instantaneously to the TV Board.</div>
   </div>
   <div class="d-flex gap-2 align-items-center">
     <form method="get">

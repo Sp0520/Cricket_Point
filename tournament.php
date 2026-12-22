@@ -56,6 +56,7 @@ require_once __DIR__ . '/header.php';
 
 <div class="d-flex flex-wrap justify-content-between align-items-end gap-3 mb-4">
   <div>
+    <div class="cp-section-label"><i class="fas fa-sitemap me-1"></i> Tournament Hub</div>
     <h2 class="fw-bold mb-1"><i class="fas fa-trophy text-warning me-2"></i><?= $tournament ? h((string)$tournament['tournament_name']) : 'Tournament Hub' ?></h2>
     <div class="cp-muted">
       <?php if ($tournament): ?>
@@ -81,11 +82,12 @@ require_once __DIR__ . '/header.php';
   <div class="cp-card p-5 text-center cp-muted">No tournaments found yet.</div>
 <?php else: ?>
   <!-- Quick Action Bar -->
-  <div class="d-flex flex-wrap gap-2 mb-4">
+  <div class="cp-action-bar mb-4">
     <a class="btn btn-sm btn-cp" href="points_table.php?tournament_id=<?= $tid ?>"><i class="fas fa-table me-1"></i>Points Table &amp; NRR</a>
     <a class="btn btn-sm btn-outline-warning" href="leaderboard.php?tournament_id=<?= $tid ?>"><i class="fas fa-crown me-1"></i>Leaderboard &amp; Caps</a>
     <a class="btn btn-sm btn-outline-info" href="records.php?tournament_id=<?= $tid ?>"><i class="fas fa-trophy me-1"></i>Records</a>
     <a class="btn btn-sm btn-outline-light" href="auction_tv.php?tournament_id=<?= $tid ?>" target="_blank"><i class="fas fa-tv me-1"></i>Auction Live TV</a>
+    <a class="btn btn-sm btn-outline-warning" href="fantasy.php"><i class="fas fa-gamepad me-1"></i>Fantasy Contests</a>
     <a class="btn btn-sm btn-outline-success" href="export.php?type=leaderboard&tournament_id=<?= $tid ?>"><i class="fas fa-file-csv me-1"></i>Export CSV</a>
   </div>
 
@@ -125,6 +127,7 @@ require_once __DIR__ . '/header.php';
               <td class="text-end text-nowrap">
                 <a class="btn btn-sm btn-cp" href="match_scoreboard.php?match_id=<?= (int)$m['id'] ?>">3D Live</a>
                 <a class="btn btn-sm btn-outline-success" href="match.php?id=<?= (int)$m['id'] ?>">Scorecard</a>
+                <a class="btn btn-sm btn-outline-warning" href="match_report.php?match_id=<?= (int)$m['id'] ?>" target="_blank">PDF</a>
                 <a class="btn btn-sm btn-outline-info" href="share_card.php?match_id=<?= (int)$m['id'] ?>">Card</a>
               </td>
             </tr>

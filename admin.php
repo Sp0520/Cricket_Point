@@ -29,19 +29,20 @@ require_once __DIR__ . '/header.php';
     <div class="cp-card p-4 p-md-5 mb-3">
       <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
+          <div class="cp-section-label"><i class="fas fa-shield-alt me-1"></i> Platform Administration</div>
           <h2 class="fw-bold mb-1">Admin Command Center</h2>
-          <div class="cp-muted">Manage players, teams, tournaments, live scoring, auctions, and rules.</div>
+          <div class="cp-muted">Manage players, teams, tournaments, live scoring, auctions, fantasy &amp; rules.</div>
         </div>
         <a href="api/health.php" target="_blank" class="btn btn-sm btn-outline-success"><i class="fas fa-heartbeat me-1"></i> System Health</a>
       </div>
       <hr class="border-secondary my-4">
       <div class="row g-3">
-        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Players</div><div class="fw-bold fs-3"><?= $counts['players'] ?></div><a class="small text-success" href="admin_players.php">Manage</a></div></div>
-        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Teams</div><div class="fw-bold fs-3"><?= $counts['teams'] ?></div><a class="small text-success" href="admin_teams.php">Manage</a></div></div>
-        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Tournaments</div><div class="fw-bold fs-3"><?= $counts['tournaments'] ?></div><a class="small text-success" href="admin_tournaments.php">Manage</a></div></div>
-        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Matches</div><div class="fw-bold fs-3"><?= $counts['matches'] ?></div><a class="small text-success" href="admin_matches.php">Manage</a></div></div>
-        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Pending Regs</div><div class="fw-bold fs-3 text-warning"><?= $counts['pending_regs'] ?></div><a class="small text-warning" href="admin_tournament_registrations.php">Review</a></div></div>
-        <div class="col-6 col-lg-2"><div class="cp-card p-3 border-0 text-center"><div class="cp-muted small">Stat Rows</div><div class="fw-bold fs-3"><?= $counts['stats'] ?></div><a class="small text-info" href="records.php">Records</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-kpi text-center"><div class="cp-muted small">Players</div><div class="cp-kpi-val"><?= $counts['players'] ?></div><a class="small text-success" href="admin_players.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-kpi text-center"><div class="cp-muted small">Teams</div><div class="cp-kpi-val"><?= $counts['teams'] ?></div><a class="small text-success" href="admin_teams.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-kpi text-center"><div class="cp-muted small">Tournaments</div><div class="cp-kpi-val"><?= $counts['tournaments'] ?></div><a class="small text-success" href="admin_tournaments.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-kpi text-center"><div class="cp-muted small">Matches</div><div class="cp-kpi-val"><?= $counts['matches'] ?></div><a class="small text-success" href="admin_matches.php">Manage</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-kpi text-center"><div class="cp-muted small">Pending Regs</div><div class="cp-kpi-val text-warning"><?= $counts['pending_regs'] ?></div><a class="small text-warning" href="admin_tournament_registrations.php">Review</a></div></div>
+        <div class="col-6 col-lg-2"><div class="cp-kpi text-center"><div class="cp-muted small">Stat Rows</div><div class="cp-kpi-val text-info"><?= $counts['stats'] ?></div><a class="small text-info" href="records.php">Records</a></div></div>
       </div>
 
       <hr class="border-secondary my-4">

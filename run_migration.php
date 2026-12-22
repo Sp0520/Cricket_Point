@@ -132,6 +132,7 @@ $migrations = [
     'upgrade_20260714_payments.sql',
     'upgrade_20261221_full_upgrade.sql',
     'upgrade_20261221_round2.sql',
+    'upgrade_20261222_features.sql',
 ];
 
 echo "Running database migrations...\n";
